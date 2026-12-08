@@ -1,48 +1,55 @@
 ---
 name: craft
-description: The working discipline for any change to code, config, or infrastructure. Use before editing files, before touching anything server-side (database rules, functions, deploys), when fixing a bug, and before declaring a task done.
+description: Working discipline for changing code, config or infrastructure. Use before editing files, before any server-side or data change (database rules, functions, webhooks, migrations, deploys), when fixing a bug, and before saying a task is done.
 ---
 
 # Craft
 
-Quality over speed. Getting it right once beats iterating through mistakes.
+Get it right once rather than iterate through mistakes. Speed comes from not redoing work.
 
 ## Before you change anything
 
-- **Read before you edit.** Never change code you have not read. Read the function, its callers, and what it calls.
-- **Use the index if there is one.** If the repo has a code index or graph tool, ask it first; fall back to search, then to reading files.
-- **Send discovery to a scout.** For broad "where is X / what calls Y" sweeps, use the `craft:scout` agent and keep the summary, not the file dumps.
+- **Read before you edit.** Never change code you have not read: the function, its callers, and what it calls.
+- **Use the project's own index first.** If the session has a code-intelligence tool (an LSP server, a code-graph MCP
+  server), ask it before searching; search before reading whole files.
+- **Delegate wide searches.** For "where is X / what calls Y" across many files, use the `craft:scout` agent and keep
+  its summary rather than the file dumps. It locates code; read the code yourself before changing it.
 
 ## Server-side and data changes
 
-Before deploying or editing anything server-side (database rules, cloud functions, webhooks, migrations), trace every path:
+Before deploying or editing anything server-side, trace every path:
 
-1. Check the actual data values stored today, not what the schema says they should be.
-2. Check how the client serializes what it sends.
-3. Check what the server returns, on success and on every error branch.
+1. The values actually stored today, not what the schema says they should be.
+2. What the client actually sends, after serialization.
+3. What the server returns, on success and on every error branch.
 
-Do not assume any of the three. A rule that matches the docs but not the data fails in production.
+A rule that matches the docs but not the data fails in production.
 
 ## Fixing bugs
 
-- **Fix the class, not the instance.** When one call site fails, search the whole codebase for the same pattern before committing. One fix covers every instance.
-- **If the symptom is still there, the fix was wrong.** Do not re-explain the previous fix; dig deeper.
-- **Find the duplicated copy.** Bugs that come back often live in a second, drifted copy of the same logic. Consolidate to one home.
+- **Fix the class, not the instance.** When one call site is wrong, search the codebase for the same pattern and fix
+  every instance in the same change.
+- **Look for the second copy.** A bug that comes back often lives in a duplicated, drifted copy of the same logic.
+  Consolidate it to one place.
+- **If the symptom persists, the fix was wrong.** Investigate further; do not re-explain the previous fix.
 
-## Destructive operations
+## Work that can't be recovered
 
-- Never run `git reset --hard`, `git checkout -- .`, or `git clean -f` on a dirty tree. Stash first, or ask.
+- Uncommitted edits, untracked files and stash entries exist nowhere else. Before any command that would discard them
+  (`git reset --hard`, `git checkout`/`git restore` of paths, `git clean -f`, `git switch --discard-changes`,
+  `git stash drop`), commit or `git stash push -u` first, or ask. The plugin's guard asks the user when one of these
+  would lose something; do not try to route around it.
 - Look at the target before deleting or overwriting it.
 
 ## Verifying
 
-- Verify in the environment the user sees. A UI change is checked in a real browser, not with `curl`. What a crawler receives is checked with `curl`, not a browser.
-- Run the tests and the analyzer. Report failures with their output; do not round them up to "mostly passing".
-- Before declaring done, or before a commit touching more than two files, have the `craft:auditor` agent check the diff against the task as stated.
+- Check the change where its audience sees it: a UI change in a real browser, a crawler's view with an HTTP client,
+  an API change against the running service.
+- Run the tests and the analyzers that cover what changed. Report failures with their output.
+- Before saying a task is done, or before committing a change across several files, have the `craft:auditor` agent
+  check the diff against the task as the user stated it.
 
 ## Reporting
 
-- Lead with the outcome. Say what happened, what is next, and anything that needs a decision.
-- Short by leaving things out, not by compressing.
-- If a step was skipped or could not be verified, say so plainly.
-- When offering choices, use short labeled options (A/B/C), one line each.
+- Lead with the outcome: what changed, what is next, and anything that needs the user's decision.
+- Say plainly what was skipped or could not be verified. Never round a partial result up to done.

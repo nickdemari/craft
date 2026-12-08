@@ -1,6 +1,12 @@
 {
   "name": "craft",
-  "owner": { "name": "Nick Demari" },
+  "owner": { "name": "Nick Demari", "url": "https://demarily.dev" },
   "description": "An engineering discipline for Claude Code.",
-  "plugins": [{ "name": "craft", "source": "./" }]
+  "plugins": [
+    {
+      "name": "craft",
+      "source": "./",
+      "description": "Working rules, atomic commits, a code scout, a diff auditor, and a guard that asks before git discards uncommitted work."
+    }
+  ]
 }

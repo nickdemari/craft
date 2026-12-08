@@ -1,10 +1,13 @@
 {
   "name": "craft",
-  "version": "0.1.0",
-  "description": "An engineering discipline for Claude Code: read before editing, trace every path, fix the whole class of bug, verify before calling it done. Plus atomic commits, a read-only scout, and a diff auditor.",
+  "version": "0.2.0",
+  "description": "An engineering discipline for Claude Code: read before editing, trace every path, fix the whole class of bug, check the diff before calling it done. Plus atomic commits, a code scout, a diff auditor, and a guard that asks before git discards uncommitted work.",
   "author": {
-    "name": "Nick Demari"
+    "name": "Nick Demari",
+    "url": "https://demarily.dev"
   },
+  "homepage": "https://demarily.dev/craft/",
+  "repository": "https://github.com/nickdemari/craft",
   "license": "MIT",
-  "keywords": ["discipline", "workflow", "commits", "review"]
+  "keywords": ["discipline", "workflow", "git", "commits", "code-review", "hooks"]
 }
