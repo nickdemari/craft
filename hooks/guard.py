@@ -585,8 +585,9 @@ def _checkout_or_switch(inv: Invocation) -> Risk | None:
         return None
     if forced:
         checks = ["tracked", "overlap-all"] if target else ["tracked"]
+        flag = "--force" if inv.has("-f", "--force") else "--discard-changes"
         return inv.risk(
-            f"git {sub} --force discards uncommitted changes and overwrites files in its way", checks, target=target
+            f"git {sub} {flag} discards uncommitted changes and overwrites files in its way", checks, target=target
         )
     if target and target != "-":
         return inv.risk(f"git {sub} overwrites ignored files that {target} tracks", ["overlap-ignored"], target=target)
