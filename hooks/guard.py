@@ -3,10 +3,10 @@
 
 Before Claude runs a shell command, this parses it and finds git invocations that would discard work that exists
 nowhere else: uncommitted edits, untracked or ignored files, or stash entries. When one would actually lose something,
-or when the guard can't tell, it asks the user to approve the command. Everything else passes untouched.
+or when the guard can't tell, it blocks the command and tells Claude why. Everything else passes untouched.
 
-When in doubt it asks: a directory it can't resolve, a git check that is too slow, an earlier command in the same line
-that may have changed the repository, or shell nesting deeper than it follows all lead to a prompt, never to a silent
+When in doubt it blocks: a directory it can't resolve, a git check that is too slow, an earlier command in the same line
+that may have changed the repository, or shell nesting deeper than it follows all lead to a block, never to a silent
 pass. It is a guard against honest mistakes, not a security boundary; SECURITY.md lists what it does not follow.
 
 Input: the hook payload as JSON on stdin. Output: a PreToolUse decision as JSON on stdout, or nothing to allow.
@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Union
 
 # The hook's own timeout (hooks.json) is 15s. All git checks together get less than half of that, so a slow repository
-# produces a prompt from this script rather than a killed hook, which Claude Code would treat as "allow".
+# produces a block from this script rather than a killed hook, which Claude Code would treat as "allow".
 GIT_CALL_SECONDS = 3.0
 GIT_TOTAL_SECONDS = 6.0
 MAX_DEPTH = 4
@@ -262,7 +262,7 @@ def parse(tokens: Sequence[str]) -> Iterator[tuple[str, Segment | None]]:
         if in_comment:
             continue
         if token.startswith("#") and not current.argv:
-            # A comment, skipped only up to the next operator: it can make the guard ask more, never less.
+            # A comment, skipped only up to the next operator: it can make the guard block more, never less.
             in_comment = True
             continue
         if is_redirect(token):
@@ -992,7 +992,7 @@ def _worktree_at_stake(risk: Risk, cwd: str, clock: Clock) -> Outcome:
 
 
 def decide(command: str, cwd: str | None) -> str | None:
-    """The reason to ask, or None to let the command through."""
+    """The reason to block, or None to let the command through."""
     clock = Clock(GIT_TOTAL_SECONDS)
     reasons: list[str] = []
     for risk in classify(command, cwd):
@@ -1008,7 +1008,10 @@ def decide(command: str, cwd: str | None) -> str | None:
     if not reasons:
         return None
     return (
-        "craft: " + "; ".join(reasons) + ". Approve only if losing that is intended; otherwise commit or stash first."
+        "craft: "
+        + "; ".join(reasons)
+        + ". Blocked: tell the user what would be lost. To keep it, commit or run `git stash push -u` first, then"
+        " retry; to discard it, the user runs the command themselves."
     )
 
 
@@ -1024,7 +1027,7 @@ def main() -> int:
         return 0
     reason = decide(command, cwd if isinstance(cwd, str) and os.path.isabs(cwd) else None)
     if reason is not None:
-        decision = {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason}
+        decision = {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}
         print(json.dumps({"hookSpecificOutput": decision}))
     return 0
 

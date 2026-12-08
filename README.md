@@ -12,16 +12,16 @@ An engineering discipline for [Claude Code](https://code.claude.com), packaged a
 | `craft:scout` | Agent | A fast code locator on Haiku: files, signatures, callers and call paths. It uses the session's code-intelligence tools when there are any, and has no file-editing or shell tools. |
 | `craft:auditor` | Agent | Checks the diff against the task as you stated it: scope, correctness, missed instances of the same bug, leftovers, and what is untested. It has no file-editing tools; it has shell access to read the diff and run your checks, and is instructed not to change anything. |
 | Session note | Hook | At session start, adds two sentences telling Claude to load the `craft` skill before it edits, fixes or calls a task done, so the rules don't depend on Claude choosing to load them. |
-| Guard | Hook | Before Claude runs a shell command, asks you to approve any git command that would actually lose work. Details below. |
+| Guard | Hook | Before Claude runs a shell command, blocks any git command that would actually lose work. Details below. |
 
 ## The guard
 
 A `PreToolUse` hook on the Bash tool. It parses the command, finds each git invocation and the directory it acts on,
-and checks whether running it would lose something. If it would, Claude Code asks you to approve the command and shows
+and checks whether running it would lose something. If it would, the guard blocks the command and tells Claude
 what is at stake ("1 changed tracked file in /path/to/repo would be lost"). If nothing would be lost, the guard stays out of
 the way and Claude Code's usual permissions apply.
 
-| Command | Asks when |
+| Command | Blocks when |
 |---|---|
 | `git reset --hard [<commit>]`, `git reset --merge` | tracked files have uncommitted changes, or `<commit>` tracks untracked or ignored files on disk |
 | `git checkout <paths>`, `git checkout [<commit>] -- <paths>`, `git restore <paths>` (unless `--staged` only), `git checkout -p` | those paths have uncommitted changes |
@@ -48,7 +48,7 @@ It also checks what the commit being moved to would overwrite: `git reset --hard
 `git checkout <branch>` or `git switch <branch>` silently replaces ignored files, such as a local `.env`, that the
 branch tracks.
 
-When in doubt, it asks:
+When in doubt, it blocks:
 
 - an earlier command in the same line that may change the repository first (`git add -A && git reset --hard`,
   `git stash && git stash drop`); read-only commands such as `git status`, `git fetch` or `ls` don't count;
@@ -56,7 +56,7 @@ When in doubt, it asks:
   `--git-dir`, `--work-tree` or `GIT_DIR`;
 - git checks that don't finish within 6 seconds in total, well inside the hook's 15-second limit;
 - shell nesting deeper than four levels of `sh -c` / `eval`;
-- a commented-out command is skipped only up to the next `;`, `&&` or `|`, so a comment can make it ask, never pass.
+- a commented-out command is skipped only up to the next `;`, `&&` or `|`, so a comment can make it block, never pass.
 
 **It is a guard against honest mistakes, not a security boundary.** It does not follow git aliases, scripts, or
 commands assembled at run time from variables. Commits that are only in the reflog (`git branch -D`,
@@ -87,7 +87,7 @@ the plugin into the repo's `.claude/settings.json`; each teammate still runs the
 
 - If `python3` is missing, or the hook payload can't be read, the hook errors and Claude Code lets the command run; the
   error is shown in the session. The guard does not fail closed.
-- If its git checks run out of their 6-second budget, the guard asks rather than guessing.
+- If its git checks run out of their 6-second budget, the guard blocks rather than guessing.
 
 ## Development
 

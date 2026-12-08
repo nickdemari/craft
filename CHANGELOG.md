@@ -2,8 +2,14 @@
 
 ## 1.0.0
 
-First stable release. No behavior changes from 0.2.1: the guard's output format, the skill and agent names
-(`craft`, `smart-commit`, `craft:scout`, `craft:auditor`) and the hook events are now stable and follow semver.
+First stable release. The skill and agent names (`craft`, `smart-commit`, `craft:scout`, `craft:auditor`), the hook
+events and the guard's reason format now follow semver.
+
+- **The guard blocks instead of asking.** A live test showed a `PreToolUse` "ask" doesn't always reach the user: a
+  broad allow rule such as `Bash(git:*)` with the desktop app, or a mod, can approve the command without a prompt. A
+  "deny" holds on every setup. When work would be lost, Claude is told what, and has to commit or stash first, or
+  leave the command for you to run yourself.
+- Plugin icon.
 
 ## 0.2.1
 

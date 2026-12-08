@@ -11,12 +11,12 @@ a determined or adversarial command. Known limits:
 - Non-git deletion (`rm -rf`, `find -delete`) is out of scope.
 - Commits that only the reflog still holds (`git branch -D`, `git reset --hard <older commit>`) are out of scope,
   because `git reflog` recovers them.
-- Inside submodules it doesn't check what would be lost: a forced submodule command always asks, and a dirty
+- Inside submodules it doesn't check what would be lost: a forced submodule command is always blocked, and a dirty
   submodule counts as a changed tracked file in its parent.
 - `git pull` is checked against the last fetched state of the remote branch, since the incoming commits aren't known
   until the fetch runs.
 - The shell parsing is an approximation of bash. Where it can't tell where a command acts, or whether an earlier
-  command in the same line changed the repository, it asks.
+  command in the same line changed the repository, it blocks.
 - If `python3` is missing, the payload can't be read, or the hook is killed, Claude Code runs the command anyway.
 
 Use Claude Code's permission rules (`permissions.deny`) and sandboxing for enforcement.

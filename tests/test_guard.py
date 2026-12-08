@@ -70,7 +70,7 @@ def make_repo(root: Path) -> Path:
 
 
 def run_hook_payload(payload: Any, env: dict[str, str] | None = None) -> tuple[int, str | None, str]:
-    """(exit code, the "ask" reason or None, stderr)."""
+    """(exit code, the "deny" reason or None, stderr)."""
     result = subprocess.run(
         [sys.executable, str(GUARD)],
         input=payload if isinstance(payload, str) else json.dumps(payload),
@@ -82,7 +82,7 @@ def run_hook_payload(payload: Any, env: dict[str, str] | None = None) -> tuple[i
     reason = None
     if result.stdout.strip():
         output = json.loads(result.stdout)["hookSpecificOutput"]
-        if output["hookEventName"] != "PreToolUse" or output["permissionDecision"] != "ask":
+        if output["hookEventName"] != "PreToolUse" or output["permissionDecision"] != "deny":
             raise AssertionError(f"unexpected hook output: {output}")
         reason = output["permissionDecisionReason"]
     return result.returncode, reason, result.stderr
@@ -125,7 +125,7 @@ class GuardCase(unittest.TestCase):
         self.ignored = self.tmp / "ignored"
         self.stashed = self.tmp / "stashed"
 
-    def asks(self, command: str, cwd: Path) -> bool:
+    def blocks(self, command: str, cwd: Path) -> bool:
         code, reason, stderr = run_hook(command, cwd)
         self.assertEqual(code, 0, stderr)
         return reason is not None
@@ -135,19 +135,19 @@ class GuardCase(unittest.TestCase):
         self.assertIsNotNone(reason, command)
         return reason or ""
 
-    def assert_asks(self, cwd: Path, *commands: str) -> None:
+    def assert_blocks(self, cwd: Path, *commands: str) -> None:
         for command in commands:
             with self.subTest(command=command, repo=cwd.name):
-                self.assertTrue(self.asks(command, cwd))
+                self.assertTrue(self.blocks(command, cwd))
 
     def assert_passes(self, cwd: Path, *commands: str) -> None:
         for command in commands:
             with self.subTest(command=command, repo=cwd.name):
-                self.assertFalse(self.asks(command, cwd))
+                self.assertFalse(self.blocks(command, cwd))
 
 
 class DiscardingCommands(GuardCase):
-    """Each command asks exactly when the repo holds the kind of work it would destroy."""
+    """Each command blocks exactly when the repo holds the kind of work it would destroy."""
 
     def test_tracked_changes(self) -> None:
         commands = [
@@ -164,28 +164,28 @@ class DiscardingCommands(GuardCase):
             "git read-tree -u --reset HEAD", "git checkout-index -f -a",
             "git checkout --pathspec-from-file=list.txt HEAD",
         ]  # fmt: skip
-        self.assert_asks(self.dirty, *commands)
+        self.assert_blocks(self.dirty, *commands)
         self.assert_passes(self.clean, *commands)
 
-    def test_clean_asks_only_for_the_files_it_would_delete(self) -> None:
-        self.assert_asks(self.untracked, "git clean -f", "git clean -fd", "git clean --force -d", "git clean -xdf")
+    def test_clean_blocks_only_for_the_files_it_would_delete(self) -> None:
+        self.assert_blocks(self.untracked, "git clean -f", "git clean -fd", "git clean --force -d", "git clean -xdf")
         self.assert_passes(self.ignored, "git clean -f", "git clean -fd")
-        self.assert_asks(self.ignored, "git clean -xdf", "git clean -Xf")
+        self.assert_blocks(self.ignored, "git clean -xdf", "git clean -Xf")
         self.assert_passes(self.untracked, "git clean -Xf", "git clean -n", "git clean -nd", "git clean -f -i")
 
-    def test_stash_deletion_asks_only_when_there_are_entries(self) -> None:
+    def test_stash_deletion_blocks_only_when_there_are_entries(self) -> None:
         commands = [
             "git stash drop", "git stash clear", "git update-ref -d refs/stash",
             "git reflog expire --expire-unreachable=now refs/stash", "git reflog delete stash@{0}",
             "git reflog expire --expire=now --all",
         ]  # fmt: skip
-        self.assert_asks(self.stashed, *commands)
+        self.assert_blocks(self.stashed, *commands)
         self.assert_passes(self.clean, *commands)
 
     def test_mv_force_onto_a_changed_file(self) -> None:
         (self.dirty / "dest.txt").write_text("x\n")
         git(self.dirty, "add", "dest.txt")
-        self.assert_asks(self.dirty, "git mv -f dest.txt tracked.txt")
+        self.assert_blocks(self.dirty, "git mv -f dest.txt tracked.txt")
         self.assert_passes(self.clean, "git mv -f tracked.txt other.txt")
 
     def test_only_the_named_paths_count(self) -> None:
@@ -210,7 +210,7 @@ class WhatTheTargetOverwrites(GuardCase):
 
     def test_untracked_files_the_target_tracks(self) -> None:
         (self.repo / "u.txt").write_text("mine\n")
-        self.assert_asks(
+        self.assert_blocks(
             self.repo, "git reset --hard other", "git checkout -f other", "git switch --discard-changes other"
         )
         reason = self.reason("git reset --hard other", self.repo)
@@ -218,7 +218,7 @@ class WhatTheTargetOverwrites(GuardCase):
 
     def test_ignored_files_even_a_plain_checkout_overwrites(self) -> None:
         (self.repo / ".env").write_text("SECRET=1\n")
-        self.assert_asks(
+        self.assert_blocks(
             self.repo, "git checkout other", "git switch other", "git checkout -b new other", "git switch -c new other"
         )
 
@@ -228,7 +228,7 @@ class WhatTheTargetOverwrites(GuardCase):
 
 class ParsingTheShell(GuardCase):
     def test_compound_commands_wrappers_and_shell_syntax(self) -> None:
-        self.assert_asks(
+        self.assert_blocks(
             self.dirty,
             "git status && git reset --hard", "git restore --staged . && git checkout -- .", "true\ngit reset --hard",
             "git reset \\\n  --hard", "(git reset --hard)", "! git reset --hard", "if true; then git reset --hard; fi",
@@ -249,12 +249,12 @@ class ParsingTheShell(GuardCase):
             "git reset --har", "git reset --ha", "git checkout --forc", "git rm --forc tracked.txt",
             "git checkout '*.txt'",
         )  # fmt: skip
-        self.assert_asks(self.stashed, "git -c x=y stash drop")
-        self.assert_asks(self.untracked, "git clean --forc -d", "git clean -d --f")
+        self.assert_blocks(self.stashed, "git -c x=y stash drop")
+        self.assert_blocks(self.untracked, "git clean --forc -d", "git clean -d --f")
 
     def test_abbreviated_discard_changes(self) -> None:
         git(self.dirty, "branch", "other")
-        self.assert_asks(self.dirty, "git switch --discard other")
+        self.assert_blocks(self.dirty, "git switch --discard other")
 
     def test_words_inside_arguments_and_heredocs_are_data(self) -> None:
         data = [
@@ -271,13 +271,13 @@ class ParsingTheShell(GuardCase):
     def test_braces_group_only_as_standalone_words(self) -> None:
         self.assertIn("stash@{0}", guard.tokenize("git stash drop stash@{0}"))
         self.assertIn("HEAD@{1}", guard.tokenize("git reset --hard HEAD@{1}"))
-        self.assert_asks(self.dirty, "{ git reset --hard; }", "git reset --hard HEAD@{0}")
+        self.assert_blocks(self.dirty, "{ git reset --hard; }", "git reset --hard HEAD@{0}")
 
     def test_unbalanced_quotes_still_parse(self) -> None:
-        self.assert_asks(self.dirty, "git reset --hard; echo 'oops", "git reset --hard;;echo 'x")
+        self.assert_blocks(self.dirty, "git reset --hard; echo 'oops", "git reset --hard;;echo 'x")
         self.assertNotIn("", guard.tokenize("git reset --hard;;echo 'x"))
 
-    def test_nesting_deeper_than_followed_asks(self) -> None:
+    def test_nesting_deeper_than_followed_blocks(self) -> None:
         def nest(levels: int) -> str:
             command = "git status"
             for _ in range(levels):
@@ -285,7 +285,7 @@ class ParsingTheShell(GuardCase):
             return command
 
         self.assert_passes(self.clean, nest(guard.MAX_DEPTH))
-        self.assert_asks(self.clean, nest(guard.MAX_DEPTH + 1))
+        self.assert_blocks(self.clean, nest(guard.MAX_DEPTH + 1))
 
     def test_several_risks_are_all_named(self) -> None:
         (self.dirty / "new.txt").write_text("new\n")
@@ -296,7 +296,7 @@ class ParsingTheShell(GuardCase):
 
 class ArgumentsFromElsewhere(GuardCase):
     def test_xargs_and_find_exec_ask(self) -> None:
-        self.assert_asks(
+        self.assert_blocks(
             self.dirty,
             "git diff --name-only | xargs git checkout --",
             "git ls-files -m | xargs git checkout --",
@@ -330,7 +330,7 @@ class IncomingCommits(GuardCase):
         ]  # fmt: skip
         self.assert_passes(self.repo, *commands)
         (self.repo / ".env").write_text("PRECIOUS=1\n")
-        self.assert_asks(self.repo, *commands)
+        self.assert_blocks(self.repo, *commands)
         self.assert_passes(self.repo, "git rebase --continue", "git merge --quit")
 
     def test_everyday_sequences_still_check_ignored_files_exactly(self) -> None:
@@ -344,7 +344,7 @@ class IncomingCommits(GuardCase):
         ]
         self.assert_passes(self.repo, *sequences)
         (self.repo / ".env").write_text("PRECIOUS=1\n")
-        self.assert_asks(self.repo, *sequences[:4])
+        self.assert_blocks(self.repo, *sequences[:4])
 
     def test_a_switch_that_changes_gitignore_is_accounted_for(self) -> None:
         # On `ignores`, u.txt becomes ignored, so the merge that follows would overwrite it without refusing.
@@ -357,23 +357,23 @@ class IncomingCommits(GuardCase):
         git(self.repo, "commit", "-qm", "other tracks u.txt")
         git(self.repo, "switch", "-q", "main")
         (self.repo / "u.txt").write_text("mine, untracked and not ignored on main\n")
-        self.assert_asks(self.repo, "git switch ignores && git merge other")
+        self.assert_blocks(self.repo, "git switch ignores && git merge other")
 
-    def test_after_anything_else_it_asks(self) -> None:
-        self.assert_asks(self.repo, "make && git merge other", "git stash pop && git merge other")
+    def test_after_anything_else_it_blocks(self) -> None:
+        self.assert_blocks(self.repo, "make && git merge other", "git stash pop && git merge other")
 
     def test_sparse_checkout_with_ignored_files(self) -> None:
         self.assert_passes(self.clean, "git sparse-checkout set sub")
         (self.clean / ".env").write_text("SECRET=1\n")
-        self.assert_asks(self.clean, "git sparse-checkout set sub", "git sparse-checkout reapply")
+        self.assert_blocks(self.clean, "git sparse-checkout set sub", "git sparse-checkout reapply")
         self.assert_passes(self.clean, "git sparse-checkout list")
 
 
 class EarlierCommands(GuardCase):
     def test_anything_that_may_change_the_repo_first_makes_it_ask(self) -> None:
-        self.assert_asks(self.untracked, "git add -A && git reset --hard", "git stash -u && git stash clear")
-        self.assert_asks(self.dirty, "git stash && git stash drop")
-        self.assert_asks(
+        self.assert_blocks(self.untracked, "git add -A && git reset --hard", "git stash -u && git stash clear")
+        self.assert_blocks(self.dirty, "git stash && git stash drop")
+        self.assert_blocks(
             self.clean, "echo x > tracked.txt && git checkout -- tracked.txt", "make build; git reset --hard"
         )
 
@@ -388,7 +388,7 @@ class EarlierCommands(GuardCase):
 
 class Directories(GuardCase):
     def test_follows_cd_and_git_c(self) -> None:
-        self.assert_asks(
+        self.assert_blocks(
             self.clean,
             f"cd {self.dirty} && git reset --hard", "cd ../dirty && git reset --hard",
             f"git -C {self.dirty} reset --hard", f"env -C {self.dirty} git reset --hard",
@@ -397,7 +397,7 @@ class Directories(GuardCase):
         self.assert_passes(self.dirty, f"git -C {self.clean} reset --hard", f"pushd {self.clean} && git reset --hard")
         spaced = make_repo(self.tmp / "my repo")
         (spaced / "tracked.txt").write_text("edited\n")
-        self.assert_asks(self.clean, f'git -C "{spaced}" reset --hard')
+        self.assert_blocks(self.clean, f'git -C "{spaced}" reset --hard')
 
     def test_cd_with_no_argument_goes_home(self) -> None:
         env = {**os.environ, "HOME": str(self.dirty)}
@@ -410,15 +410,15 @@ class Directories(GuardCase):
     def test_show_toplevel_resolves(self) -> None:
         sub = self.dirty / "sub"
         sub.mkdir()
-        self.assert_asks(sub, 'cd "$(git rev-parse --show-toplevel)" && git checkout tracked.txt')
+        self.assert_blocks(sub, 'cd "$(git rev-parse --show-toplevel)" && git checkout tracked.txt')
         self.assert_passes(self.clean, 'cd "$(git rev-parse --show-toplevel)" && git reset --hard')
 
     def test_a_subshell_cd_does_not_leak(self) -> None:
         self.assert_passes(self.clean, f"(cd {self.dirty} && git status); git reset --hard")
-        self.assert_asks(self.dirty, f"(cd {self.clean} && git status); git reset --hard")
+        self.assert_blocks(self.dirty, f"(cd {self.clean} && git status); git reset --hard")
 
-    def test_what_it_cannot_resolve_asks(self) -> None:
-        self.assert_asks(
+    def test_what_it_cannot_resolve_blocks(self) -> None:
+        self.assert_blocks(
             self.clean,
             "cd - && git reset --hard", 'cd "$PWD" && git reset --hard', 'git -C "$PWD" reset --hard',
             'cd "$HOME/x" && git reset --hard', "cd /does/not/exist; git reset --hard", "popd; git reset --hard",
@@ -446,10 +446,10 @@ class Worktrees(GuardCase):
         self.wt = self.tmp / "wt"
         git(self.clean, "worktree", "add", "-q", str(self.wt), "-b", "wt")
 
-    def test_force_asks_when_the_worktree_has_changes(self) -> None:
+    def test_force_blocks_when_the_worktree_has_changes(self) -> None:
         self.assert_passes(self.clean, f"git worktree remove --force {self.wt}")
         (self.wt / "scratch.txt").write_text("unsaved\n")
-        self.assert_asks(self.clean, f"git worktree remove --force {self.wt}")
+        self.assert_blocks(self.clean, f"git worktree remove --force {self.wt}")
         self.assert_passes(self.clean, f"git worktree remove {self.wt}")  # git refuses without --force.
 
     def test_without_force_git_refuses_when_there_are_changes(self) -> None:
@@ -465,9 +465,9 @@ class Worktrees(GuardCase):
 class CleanRequireForce(GuardCase):
     def test_clean_without_force(self) -> None:
         self.assert_passes(self.untracked, "git clean")  # git refuses without -f.
-        self.assert_asks(self.untracked, "git -c clean.requireForce=false clean")
+        self.assert_blocks(self.untracked, "git -c clean.requireForce=false clean")
         git(self.untracked, "config", "clean.requireForce", "false")
-        self.assert_asks(self.untracked, "git clean -d")
+        self.assert_blocks(self.untracked, "git clean -d")
 
 
 class Submodules(GuardCase):
@@ -476,7 +476,7 @@ class Submodules(GuardCase):
         git(self.dirty, "commit", "-qam", "add sub")
         (self.dirty / "sub" / "tracked.txt").write_text("edited in submodule\n")
         git(self.dirty, "checkout", "--", "tracked.txt")
-        self.assert_asks(self.dirty, "git reset --hard --recurse-submodules")
+        self.assert_blocks(self.dirty, "git reset --hard --recurse-submodules")
 
 
 class SafeCommands(GuardCase):
@@ -525,21 +525,21 @@ class FailingSafe(GuardCase):
             for name, value in saved.items():
                 setattr(guard, name, value)
 
-    def test_an_exhausted_budget_asks(self) -> None:
+    def test_an_exhausted_budget_blocks(self) -> None:
         self.assertIn("didn't finish in time", self._decide_with(GIT_TOTAL_SECONDS=0.0) or "")
 
-    def test_a_single_slow_call_asks(self) -> None:
+    def test_a_single_slow_call_blocks(self) -> None:
         self.assertIn("didn't finish in time", self._decide_with(GIT_CALL_SECONDS=0.000001) or "")
 
-    def test_a_missing_git_asks(self) -> None:
+    def test_a_missing_git_blocks(self) -> None:
         env = {**os.environ, "PATH": str(self.tmp / "no-bin")}
         payload = {"tool_input": {"command": "git reset --hard"}, "cwd": str(self.clean)}
         code, reason, _ = run_hook_payload(payload, env)
         self.assertEqual(code, 0)
         self.assertIsNotNone(reason)
 
-    def test_a_nul_in_a_path_asks_instead_of_crashing(self) -> None:
-        self.assert_asks(self.dirty, "git checkout -- a\x00b")
+    def test_a_nul_in_a_path_blocks_instead_of_crashing(self) -> None:
+        self.assert_blocks(self.dirty, "git checkout -- a\x00b")
 
 
 class Matching(unittest.TestCase):
