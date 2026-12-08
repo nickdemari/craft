@@ -11,7 +11,7 @@ Quality over speed. Getting it right once beats iterating through mistakes.
 
 - **Read before you edit.** Never change code you have not read. Read the function, its callers, and what it calls.
 - **Use the index if there is one.** If the repo has a code index or graph tool, ask it first; fall back to search, then to reading files.
-- **Send discovery to a scout.** For broad "where is X / what calls Y" sweeps, use the `scout` agent and keep the summary, not the file dumps.
+- **Send discovery to a scout.** For broad "where is X / what calls Y" sweeps, use the `craft:scout` agent and keep the summary, not the file dumps.
 
 ## Server-side and data changes
 
@@ -38,7 +38,7 @@ Do not assume any of the three. A rule that matches the docs but not the data fa
 
 - Verify in the environment the user sees. A UI change is checked in a real browser, not with `curl`. What a crawler receives is checked with `curl`, not a browser.
 - Run the tests and the analyzer. Report failures with their output; do not round them up to "mostly passing".
-- Before declaring done, or before a commit touching more than two files, have the `auditor` agent check the diff against the task as stated.
+- Before declaring done, or before a commit touching more than two files, have the `craft:auditor` agent check the diff against the task as stated.
 
 ## Reporting
 
