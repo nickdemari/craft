@@ -16,7 +16,8 @@ Commit the current staged and unstaged changes as small, meaningful, atomic comm
    - `gh api "repos/{owner}/{repo}/rules/branches/$(git branch --show-current)" --jq length` counts the ruleset rules
      that apply to the branch: any number above 0 means protected.
    - The branch is protected if either says so. A call that fails because the branch isn't on GitHub yet means
-     unprotected. If a call fails for any other reason, say you couldn't check protection, then go on.
+     unprotected. If a call fails for any other reason, say you couldn't check protection and ask before committing
+     to the current branch.
 3. If the branch is protected, create a branch named from the changes, `{type}/{short-kebab-description}`, switch to it
    with `git switch -c`, and say: "`{branch}` is protected, so I'm committing to `{new-branch}`."
 
@@ -29,8 +30,9 @@ Commit the current staged and unstaged changes as small, meaningful, atomic comm
 Each commit holds one idea a reader understands from its message alone: a bug fix together with its test, a feature's
 model, service and endpoint, a docs update, a dependency bump.
 
-A single file may hold changes that belong to different groups. Interactive staging isn't available here, so commit
-that file with the group it mostly belongs to, and say so in the summary.
+A single file may hold changes that belong to different groups. Interactive staging isn't available here, so don't
+guess: name the file and the changes mixed in it, and ask whether to commit it whole with one group or leave it for
+the user to split.
 
 ## 4. Order
 

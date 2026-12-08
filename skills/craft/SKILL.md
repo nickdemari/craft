@@ -38,7 +38,8 @@ A rule that matches the docs but not the data fails in production.
 - Uncommitted edits, untracked files and stash entries exist nowhere else. Before any command that would discard them
   (`git reset --hard`, `git checkout`/`git restore` of paths, `git clean -f`, `git switch --discard-changes`,
   `git stash drop`), commit or `git stash push -u` first, or ask. The plugin's guard asks the user when one of these
-  would lose something; do not try to route around it.
+  would lose something; do not try to route around it. The guard can't see into scripts or aliases, so committing or
+  stashing first is the real protection.
 - Look at the target before deleting or overwriting it.
 
 ## Verifying

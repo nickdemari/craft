@@ -7,8 +7,12 @@ a determined or adversarial command. Known limits:
 
 - Git aliases (`git config alias.x 'reset --hard'`, then `git x`) are not expanded.
 - Commands built at run time (`g=git; $g reset --hard`), scripts, Makefiles and package scripts are not inspected.
+- Commands inside Makefiles, package.json scripts, git hooks or other files are not inspected.
 - Non-git deletion (`rm -rf`, `find -delete`) is out of scope.
-- If `python3` is missing or the hook errors, Claude Code runs the command anyway.
+- Commits that only the reflog still holds (`git branch -D`, `git reset --hard <older commit>`) are out of scope,
+  because `git reflog` recovers them.
+- The shell parsing is an approximation of bash. Where it can't tell where a command acts, it asks.
+- If `python3` is missing, the payload can't be read, or the hook is killed, Claude Code runs the command anyway.
 
 Use Claude Code's permission rules (`permissions.deny`) and sandboxing for enforcement.
 

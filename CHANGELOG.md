@@ -2,14 +2,20 @@
 
 ## 0.2.0
 
-The guard is rewritten in Python after an adversarial review found bypasses and false positives in 0.1.0.
+The guard is rewritten in Python after two rounds of adversarial review found bypasses and false positives.
 
 - **Guard asks instead of blocking.** It returns a `PreToolUse` "ask" decision with what would be lost, so an
   intended `reset --hard` is one approval away rather than a dead end.
-- **Guard parses the command.** It follows compound commands, `cd`, `git -C`, git's global options, env prefixes,
-  wrappers and `sh -c` / `eval`. Text inside arguments no longer triggers it.
-- **More commands covered:** single-path `checkout` / `restore`, `checkout -f`, `switch -f` / `--discard-changes`,
-  `reset --merge`, `clean --force`, `rm -f`, and deleting the stash through `update-ref` or `reflog`.
+- **Guard parses the command.** It follows compound commands, subshells, `$(...)` and backticks, shell keywords,
+  redirections, `cd`, `git -C`, git's global options, abbreviated long options, env prefixes, wrappers with their own
+  options (`sudo -u`, `nice -n`, `timeout`), and `sh -c` / `bash -lc` / `eval`. Text inside arguments no longer
+  triggers it, and a `#` inside a word is not a comment.
+- **When in doubt, it asks:** unresolvable directories (`cd -`, `$VAR` paths), `--git-dir`, and git checks that
+  overrun a 6-second budget, which keeps it well inside the hook's 15-second limit.
+- **More commands covered:** single-path `checkout` / `restore`, `checkout -f` / `-p`, `switch -f` /
+  `--discard-changes`, `reset --merge`, `clean --force`, `rm -f`, `--pathspec-from-file`, `merge`/`rebase`/... `--abort`,
+  `read-tree -u --reset`, `checkout-index -f`, `worktree remove --force`, and deleting the stash through `update-ref`
+  or `reflog`.
 - **Precise checks:** it looks only at the paths a command touches, checks ignored files for `clean -x` / `-X`, and
   checks stash entries only for stash deletion. It no longer blocks `git stash drop` when there are no stashes.
 - **Tests and CI:** a test suite over real repositories, run on Linux and macOS with Python 3.9 and 3.13.

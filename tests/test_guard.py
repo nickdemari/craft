@@ -46,6 +46,14 @@ def run_hook(command: str, cwd: Path) -> tuple[int, dict | None, str]:
     return result.returncode, out, result.stderr
 
 
+def run_hook_raw(payload: dict) -> tuple[int, dict | None, str]:
+    result = subprocess.run(
+        [sys.executable, str(GUARD)], input=json.dumps(payload), capture_output=True, text=True
+    )
+    out = json.loads(result.stdout) if result.stdout.strip() else None
+    return result.returncode, out, result.stderr
+
+
 def asks(command: str, cwd: Path) -> bool:
     code, out, _ = run_hook(command, cwd)
     assert code == 0, f"hook exited {code}"
@@ -140,6 +148,95 @@ class GuardTest(unittest.TestCase):
                 target = self.stashed if "stash" in command else self.dirty
                 self.assertTrue(asks(command, target))
 
+    def test_second_review_bypasses(self) -> None:
+        for command in [
+            # A `#` inside a word is not a comment.
+            "echo a#b; git reset --hard",
+            "git log --format=%h#x; git reset --hard",
+            "curl https://example.com/#frag && git reset --hard",
+            # Abbreviated long options, which git accepts.
+            "git reset --har",
+            "git reset --ha",
+            "git checkout --forc",
+            "git rm --forc tracked.txt",
+            # Wrappers whose options take values, and more wrappers.
+            "sudo -u nobody git reset --hard",
+            "nice -n 10 git reset --hard",
+            "env -u FOO git reset --hard",
+            "timeout 5 git reset --hard",
+            "timeout -s KILL 5 git reset --hard",
+            "stdbuf -o L git reset --hard",
+            "xargs -n 1 git reset --hard",
+            # Shell syntax.
+            "! git reset --hard",
+            "if true; then git reset --hard; fi",
+            "while false; do :; done; git reset --hard",
+            "echo `git reset --hard`",
+            "echo $(git reset --hard)",
+            "git reset --hard>/dev/null",
+            "git reset --hard 2>&1",
+            "2>/dev/null git reset --hard",
+            "git reset \\\n  --hard",
+            # Shells with bundled -c.
+            "bash -lc 'git reset --hard'",
+            "sh -ec 'git reset --hard'",
+            "bash -c -- 'git reset --hard'",
+            "bash -o pipefail -c 'git reset --hard'",
+            # Real loss the first rewrite had no rule for.
+            "git checkout -p",
+            "git merge --abort",
+            "git rebase --abort",
+            "git read-tree -u --reset HEAD",
+            "git checkout-index -f -a",
+            "git checkout --pathspec-from-file=list.txt HEAD",
+        ]:
+            with self.subTest(command=command):
+                self.assertTrue(asks(command, self.dirty))
+        for command in ["git clean --forc -d", "git clean -d --f"]:
+            with self.subTest(command=command):
+                self.assertTrue(asks(command, self.untracked))
+        branch = make_repo(self.tmp / "switchy")
+        git(branch, "branch", "other")
+        (branch / "tracked.txt").write_text("edited\n")
+        self.assertTrue(asks("git switch --discard other", branch))
+
+    def test_directories_it_cannot_resolve_ask(self) -> None:
+        for command in [
+            "cd - && git reset --hard",
+            'cd "$PWD" && git reset --hard',
+            'git -C "$PWD" reset --hard',
+            'cd "$HOME/x" && git reset --hard',
+            "cd /does/not/exist; git reset --hard",
+            "popd; git reset --hard",
+        ]:
+            with self.subTest(command=command):
+                self.assertTrue(asks(command, self.clean))
+        code, out, _ = run_hook_raw({"tool_input": {"command": "git reset --hard"}, "cwd": 5})
+        self.assertEqual(code, 0)
+        self.assertTrue(out and out["hookSpecificOutput"]["permissionDecision"] == "ask")
+
+    def test_a_subshell_cd_does_not_leak(self) -> None:
+        self.assertFalse(asks(f"(cd {self.dirty} && git status); git reset --hard", self.clean))
+        self.assertTrue(asks(f"(cd {self.clean} && git status); git reset --hard", self.dirty))
+
+    def test_worktree_remove_force_checks_that_worktree(self) -> None:
+        wt = self.tmp / "wt"
+        git(self.clean, "worktree", "add", "-q", str(wt), "-b", "wt")
+        self.assertFalse(asks(f"git worktree remove --force {wt}", self.clean))
+        (wt / "scratch.txt").write_text("unsaved\n")
+        self.assertTrue(asks(f"git worktree remove --force {wt}", self.clean))
+        self.assertFalse(asks(f"git worktree remove {wt}", self.clean), "git refuses without --force")
+
+    def test_second_review_false_positives(self) -> None:
+        for command in [
+            "git restore",
+            "git clean -f -i",
+            "git restore -s HEAD --staged tracked.txt",
+            "git checkout -b HEAD",
+        ]:
+            with self.subTest(command=command):
+                self.assertFalse(asks(command, self.dirty))
+
     def test_resolves_the_directory_the_command_acts_on(self) -> None:
         self.assertTrue(asks(f"cd {self.dirty} && git reset --hard", self.clean))
         self.assertTrue(asks("cd ../dirty && git reset --hard", self.clean))
@@ -214,12 +311,12 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(result.stdout, "")
 
     def test_a_slow_repository_asks_instead_of_guessing(self) -> None:
-        original = guard.GIT_TIMEOUT_SECONDS
-        guard.GIT_TIMEOUT_SECONDS = 0.000001
+        original = guard.GIT_TOTAL_SECONDS
+        guard.GIT_TOTAL_SECONDS = 0.0
         try:
             decision = guard.decide("git reset --hard", str(self.clean))
         finally:
-            guard.GIT_TIMEOUT_SECONDS = original
+            guard.GIT_TOTAL_SECONDS = original
         self.assertEqual(decision.decision, "ask")
         self.assertIn("couldn't check", decision.reason)
 
