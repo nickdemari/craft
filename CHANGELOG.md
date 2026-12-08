@@ -9,6 +9,7 @@ events and the guard's reason format now follow semver.
   broad allow rule such as `Bash(git:*)` with the desktop app, or a mod, can approve the command without a prompt. A
   "deny" holds on every setup. When work would be lost, Claude is told what, and has to commit or stash first, or
   leave the command for you to run yourself.
+- `craft:scout` can't start subagents of its own.
 - Plugin icon.
 
 ## 0.2.1
