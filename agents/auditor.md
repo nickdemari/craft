@@ -1,6 +1,6 @@
 ---
 name: auditor
-description: Audits the current diff against the task as the user stated it, before a task is called done or a multi-file change is committed. Give it the task in the user's own words. It has no file-editing tools; it has shell access only to read the diff and run checks.
+description: Audits the current diff against the task as the user stated it, before a task is called done or a multi-file change is committed. Give it the task in the user's own words. It has no file-editing tools. It has shell access and is instructed to use it only to read the diff and run checks.
 tools: Read, Grep, Glob, Bash
 ---
 

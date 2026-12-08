@@ -237,6 +237,85 @@ class GuardTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertFalse(asks(command, self.dirty))
 
+    def test_earlier_commands_in_the_line_make_it_ask(self) -> None:
+        self.assertTrue(asks("git add -A && git reset --hard", self.untracked))
+        self.assertTrue(asks("git stash && git stash drop", self.dirty))
+        self.assertTrue(asks("git stash -u && git stash clear", self.untracked))
+        self.assertTrue(asks("echo x > tracked.txt && git checkout -- tracked.txt", self.clean))
+        self.assertTrue(asks("make build; git reset --hard", self.clean))
+        # Read-only commands before it don't count.
+        self.assertFalse(asks("git fetch && git status && git reset --hard origin/main", self.clean))
+        self.assertFalse(asks("ls && git diff && git reset --hard", self.clean))
+
+    def test_files_the_target_commit_would_overwrite(self) -> None:
+        repo = make_repo(self.tmp / "overlap")
+        git(repo, "switch", "-q", "-c", "other")
+        (repo / "u.txt").write_text("theirs\n")
+        (repo / ".env").write_text("THEIRS=1\n")
+        git(repo, "add", "-f", "u.txt", ".env")
+        git(repo, "commit", "-qm", "other tracks u.txt and .env")
+        git(repo, "switch", "-q", "main")
+        (repo / "u.txt").write_text("mine\n")
+        self.assertTrue(asks("git reset --hard other", repo))
+        self.assertTrue(asks("git checkout -f other", repo))
+        self.assertTrue(asks("git switch --discard-changes other", repo))
+        (repo / "u.txt").unlink()
+        (repo / ".env").write_text("SECRET=1\n")
+        self.assertTrue(asks("git checkout other", repo), "ignored .env would be overwritten")
+        self.assertTrue(asks("git switch other", repo))
+        (repo / ".env").unlink()
+        self.assertFalse(asks("git checkout other", repo))
+        self.assertFalse(asks("git reset --hard other", repo))
+
+    def test_third_review_bypasses(self) -> None:
+        self.assertTrue(asks("git checkout '*.txt'", self.dirty), "quoted glob pathspec")
+        self.assertTrue(asks(f"env -C {self.dirty} git reset --hard", self.clean))
+        self.assertTrue(asks(f"env --chdir={self.dirty} git reset --hard", self.clean))
+        self.assertTrue(asks('cd "$(git rev-parse --show-toplevel)" && git checkout tracked.txt', self.dirty))
+        self.assertTrue(asks('cd "$SOMEWHERE" && git checkout tracked.txt', self.clean), "unknown dir asks")
+        self.assertTrue(asks("git -c clean.requireForce=false clean", self.untracked))
+        self.assertFalse(asks("git clean", self.untracked), "git refuses without -f")
+        git(self.untracked, "config", "clean.requireForce", "false")
+        self.assertTrue(asks("git clean -d", self.untracked))
+        self.assertTrue(asks("git reflog delete stash@{0}", self.stashed))
+        self.assertTrue(asks("git reflog expire --expire=now --all", self.stashed))
+        self.assertTrue(asks("git submodule foreach 'git reset --hard'", self.clean))
+        (self.dirty / "dest.txt").write_text("x\n")
+        git(self.dirty, "add", "dest.txt")
+        self.assertTrue(asks("git mv -f dest.txt tracked.txt", self.dirty))
+        self.assertTrue(asks("bash <<< 'git reset --hard'", self.dirty))
+        self.assertTrue(asks("echo 'git reset --hard' | sh", self.dirty))
+        self.assertTrue(asks("bash <<'EOF'\ngit reset --hard\nEOF", self.dirty))
+        self.assertTrue(asks('echo "$(git reset --hard)"', self.dirty))
+        self.assertTrue(asks("cd \"`git reset --hard`\"", self.dirty))
+        nested = "git reset --hard"
+        for _ in range(6):
+            nested = "bash -c " + json.dumps(nested)
+        self.assertTrue(asks(nested, self.clean), "nesting deeper than followed asks")
+
+    def test_worktree_remove_without_force_checks_ignored_files(self) -> None:
+        wt = self.tmp / "wt-ignored"
+        git(self.clean, "worktree", "add", "-q", str(wt), "-b", "wt-ignored")
+        self.assertFalse(asks(f"git worktree remove {wt}", self.clean))
+        (wt / ".env").write_text("SECRET=1\n")
+        self.assertTrue(asks(f"git worktree remove {wt}", self.clean))
+
+    def test_heredoc_bodies_are_data(self) -> None:
+        for command in [
+            "git commit -F - <<EOF\nNever run git checkout -- . here\nEOF",
+            "cat > NOTES.md <<'EOF'\ngit clean -fdx\ngit reset --hard\nEOF",
+            'git commit -m "$(cat <<\'EOF\'\nfix: stop git reset --hard\nEOF\n)"',
+            "cat <<-EOF\n\tgit stash drop\n\tEOF",
+        ]:
+            with self.subTest(command=command):
+                self.assertFalse(asks(command, self.dirty))
+                self.assertFalse(asks(command, self.stashed))
+
+    def test_nul_in_a_path_asks_instead_of_crashing(self) -> None:
+        code, out, _ = run_hook("git checkout -- a\x00b", self.dirty)
+        self.assertEqual(code, 0)
+        self.assertTrue(out and out["hookSpecificOutput"]["permissionDecision"] == "ask")
+
     def test_resolves_the_directory_the_command_acts_on(self) -> None:
         self.assertTrue(asks(f"cd {self.dirty} && git reset --hard", self.clean))
         self.assertTrue(asks("cd ../dirty && git reset --hard", self.clean))
@@ -318,7 +397,7 @@ class GuardTest(unittest.TestCase):
         finally:
             guard.GIT_TOTAL_SECONDS = original
         self.assertEqual(decision.decision, "ask")
-        self.assertIn("couldn't check", decision.reason)
+        self.assertIn("didn't finish in time", decision.reason)
 
     def test_unbalanced_quotes_still_parse(self) -> None:
         self.assertTrue(asks("git reset --hard; echo 'oops", self.dirty))

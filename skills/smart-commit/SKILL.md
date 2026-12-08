@@ -9,7 +9,9 @@ Commit the current staged and unstaged changes as small, meaningful, atomic comm
 ## 1. Don't commit to a protected branch
 
 1. `git branch --show-current`. If it prints nothing (detached HEAD), stop and ask which branch to use.
-2. If the repo is on GitHub and `gh` is installed, check for protection with both calls below. Neither needs admin
+2. If no remote points at GitHub (`git remote -v`), skip this check. If one does but `gh` isn't installed or isn't
+   signed in, say you couldn't check protection and ask before committing to the current branch. Otherwise check
+   with both calls below. Neither needs admin
    rights. Judge each by its exit code and output, not by whether something printed:
    - `gh api "repos/{owner}/{repo}/branches/$(git branch --show-current)" --jq .protected` covers classic branch
      protection: `true` means protected.

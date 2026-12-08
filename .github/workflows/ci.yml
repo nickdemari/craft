@@ -30,6 +30,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
+          set -eu
           for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json hooks/hooks.json; do
-            python3 -m json.tool "$f" > /dev/null && echo "ok $f"
+            python3 -m json.tool "$f" > /dev/null
+            echo "ok $f"
+          done
+      - name: Skills and agents have frontmatter with a name and description
+        run: |
+          set -eu
+          for f in skills/*/SKILL.md agents/*.md; do
+            head -1 "$f" | grep -qx -- '---'
+            sed -n '2,/^---$/p' "$f" | grep -q '^name: '
+            sed -n '2,/^---$/p' "$f" | grep -q '^description: '
+            echo "ok $f"
           done

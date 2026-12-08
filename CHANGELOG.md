@@ -2,7 +2,7 @@
 
 ## 0.2.0
 
-The guard is rewritten in Python after two rounds of adversarial review found bypasses and false positives.
+The guard is rewritten in Python after three rounds of adversarial review found bypasses and false positives.
 
 - **Guard asks instead of blocking.** It returns a `PreToolUse` "ask" decision with what would be lost, so an
   intended `reset --hard` is one approval away rather than a dead end.
@@ -10,12 +10,16 @@ The guard is rewritten in Python after two rounds of adversarial review found by
   redirections, `cd`, `git -C`, git's global options, abbreviated long options, env prefixes, wrappers with their own
   options (`sudo -u`, `nice -n`, `timeout`), and `sh -c` / `bash -lc` / `eval`. Text inside arguments no longer
   triggers it, and a `#` inside a word is not a comment.
+- **Checks what the target commit would overwrite:** untracked and ignored files a `reset --hard <commit>` or forced
+  checkout would replace, and ignored files (a local `.env`) that even a plain `git checkout <branch>` replaces.
+- **Earlier commands count:** if anything before the git command in the same line may change the repository
+  (`git add -A && git reset --hard`), it asks rather than trusting the state on disk.
 - **When in doubt, it asks:** unresolvable directories (`cd -`, `$VAR` paths), `--git-dir`, and git checks that
   overrun a 6-second budget, which keeps it well inside the hook's 15-second limit.
 - **More commands covered:** single-path `checkout` / `restore`, `checkout -f` / `-p`, `switch -f` /
   `--discard-changes`, `reset --merge`, `clean --force`, `rm -f`, `--pathspec-from-file`, `merge`/`rebase`/... `--abort`,
-  `read-tree -u --reset`, `checkout-index -f`, `worktree remove --force`, and deleting the stash through `update-ref`
-  or `reflog`.
+  `read-tree -u --reset`, `checkout-index -f`, `worktree remove`, `mv -f`, `clean` with `requireForce=false`,
+  `submodule foreach`, and deleting stash entries through `update-ref` or `reflog delete` / `expire`.
 - **Precise checks:** it looks only at the paths a command touches, checks ignored files for `clean -x` / `-X`, and
   checks stash entries only for stash deletion. It no longer blocks `git stash drop` when there are no stashes.
 - **Tests and CI:** a test suite over real repositories, run on Linux and macOS with Python 3.9 and 3.13.
