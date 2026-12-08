@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0
+
+First stable release. No behavior changes from 0.2.1: the guard's output format, the skill and agent names
+(`craft`, `smart-commit`, `craft:scout`, `craft:auditor`) and the hook events are now stable and follow semver.
+
 ## 0.2.1
 
 - **No prompts on everyday sequences.** After earlier git commands in the same line (`git checkout main && git pull`,
