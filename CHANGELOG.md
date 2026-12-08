@@ -22,10 +22,15 @@ The guard is rewritten in Python after three rounds of adversarial review found 
   `submodule foreach`, and deleting stash entries through `update-ref` or `reflog delete` / `expire`.
 - **Precise checks:** it looks only at the paths a command touches, checks ignored files for `clean -x` / `-X`, and
   checks stash entries only for stash deletion. It no longer blocks `git stash drop` when there are no stashes.
-- **Tests and CI:** a test suite over real repositories, run on Linux and macOS with Python 3.9 and 3.13.
-- `smart-commit`: checks both classic branch protection and rulesets without admin rights, follows the repo's commit
-  convention (Conventional Commits otherwise), never uses `--no-verify`, handles detached HEAD.
-- `auditor`: its shell access is documented and limited by instruction to reading and checking.
+- **Tests and CI:** 42 tests over real repositories, isolated from your git config, checked by mutation testing; run
+  on Linux and macOS with Python 3.9 and 3.13, with ruff and `mypy --strict`. Actions are pinned to commit SHAs.
+- **Session note:** a SessionStart hook tells Claude to load the `craft` skill, so the rules apply without relying on
+  Claude to pick the skill up.
+- `smart-commit`: reads the changes before touching branches, checks classic branch protection and rulesets without
+  admin rights (URL-encoding the branch), asks instead of guessing about mixed files, runs the auditor on multi-file
+  changes, follows the repo's commit convention, never uses `--no-verify`.
+- `auditor`: its shell access is stated plainly; it may run checks but never flags that rewrite files.
+- `scout`: can use the session's code-intelligence tools; still no editing or shell.
 - `craft` skill: general reporting rules only; covers single-file discards.
 - Manifests gain `homepage`, `repository` and descriptions. Adds SECURITY.md.
 

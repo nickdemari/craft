@@ -1,0 +1,1 @@
+This session has the craft plugin. Before editing code, fixing a bug, changing anything server-side, or saying a task is done, load the `craft` skill and follow it. Before git commands that discard work, commit or stash first; the craft guard asks the user when one would lose something.

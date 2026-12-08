@@ -24,6 +24,7 @@ Use Claude Code's permission rules (`permissions.deny`) and sandboxing for enfor
 - The guard runs `git status`, `git stash list` and `git rev-parse` in the repository a command targets. It reads
   nothing else and makes no network calls.
 - `/craft:smart-commit` calls the GitHub API through `gh` to check branch protection.
+- The session note hook prints a two-sentence file from the plugin.
 - The skills and agents are Markdown instructions.
 
 ## Reporting a problem

@@ -1,0 +1,17 @@
+# Tooling config only: the plugin itself needs nothing but Python 3.9+ and git.
+[tool.ruff]
+target-version = "py39"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "RUF", "N", "PL", "I"]
+# Branchy classifiers and literal counts are the domain here; the rest is enforced.
+ignore = ["PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR2004"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]
+
+[tool.mypy]
+python_version = "3.10"  # mypy itself needs 3.10+; runtime 3.9 is covered by CI
+strict = true
+files = ["hooks/guard.py", "tests/test_guard.py"]

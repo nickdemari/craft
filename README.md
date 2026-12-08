@@ -9,8 +9,9 @@ An engineering discipline for [Claude Code](https://code.claude.com), packaged a
 |---|---|---|
 | `craft` | Skill | The working rules: read before editing, trace every server-side path, fix the whole class of bug, protect work that can't be recovered, verify where the change is seen, report plainly. Claude loads it when it edits code or fixes a bug. |
 | `/craft:smart-commit` | Skill (you run it) | Splits your changes into atomic commits in an order that builds. A file that mixes two changes can't be split (interactive staging isn't available to Claude); it asks you how to handle it. Follows the repo's commit convention, stages files by name, never uses `--no-verify`, and moves to a new branch if the current one is protected. |
-| `craft:scout` | Agent | A fast code locator on Haiku: files, signatures, callers and call paths. It has no write or shell tools. |
+| `craft:scout` | Agent | A fast code locator on Haiku: files, signatures, callers and call paths. It uses the session's code-intelligence tools when there are any, and has no file-editing or shell tools. |
 | `craft:auditor` | Agent | Checks the diff against the task as you stated it: scope, correctness, missed instances of the same bug, leftovers, and what is untested. It has no file-editing tools; it has shell access to read the diff and run your checks, and is instructed not to change anything. |
+| Session note | Hook | At session start, adds two sentences telling Claude to load the `craft` skill before it edits, fixes or calls a task done, so the rules don't depend on Claude choosing to load them. |
 | Guard | Hook | Before Claude runs a shell command, asks you to approve any git command that would actually lose work. Details below. |
 
 ## The guard
@@ -74,7 +75,8 @@ the plugin into the repo's `.claude/settings.json`; each teammate still runs the
 ## Requirements
 
 - Claude Code with plugin support.
-- `git` and `python3` (3.9 or later) on your `PATH`. The guard uses only Python's standard library.
+- macOS or Linux, with `git` and `python3` (3.9 or later) on your `PATH`. The guard uses only Python's standard
+  library. Windows isn't tested.
 - Optional: the GitHub CLI (`gh`), which `/craft:smart-commit` uses to check branch protection on GitHub
   repositories. Without it, it says it couldn't check and asks before committing to the current branch.
 
@@ -90,8 +92,10 @@ the plugin into the repo's `.claude/settings.json`; each teammate still runs the
 python3 -m unittest discover -s tests -v
 ```
 
-The tests build throwaway repositories (clean, dirty, untracked, ignored, stashed) and run the hook as Claude Code
-does, with a JSON payload on stdin. CI runs them on Linux and macOS with Python 3.9 and 3.13.
+The tests build throwaway repositories (clean, dirty, untracked, ignored, stashed, worktrees, submodules) and run the
+hook as Claude Code does, with a JSON payload on stdin, ignoring your global git config. CI runs them on Linux and
+macOS with Python 3.9 and 3.13, plus `ruff check`, `ruff format --check` and `mypy --strict` (config in
+`pyproject.toml`).
 
 ## License
 

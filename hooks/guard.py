@@ -11,6 +11,9 @@ pass. It is a guard against honest mistakes, not a security boundary; SECURITY.m
 
 Input: the hook payload as JSON on stdin. Output: a PreToolUse decision as JSON on stdout, or nothing to allow.
 Standard library only; Python 3.9+.
+
+Layout: tokenizing (shell text -> words), parsing (words -> simple commands), classifying (commands -> the git
+invocations that may lose work, as Risks), checking (asking git what each Risk would actually lose), deciding.
 """
 
 from __future__ import annotations
@@ -22,8 +25,9 @@ import shlex
 import subprocess
 import sys
 import time
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
-from typing import Dict, Iterator, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Union
 
 # The hook's own timeout (hooks.json) is 15s. All git checks together get less than half of that, so a slow repository
 # produces a prompt from this script rather than a killed hook, which Claude Code would treat as "allow".
@@ -31,78 +35,130 @@ GIT_CALL_SECONDS = 3.0
 GIT_TOTAL_SECONDS = 6.0
 MAX_DEPTH = 4
 
-# A directory the guard can't resolve (`cd -`, `cd "$X"`, a missing path). Any risky git command there asks.
-UNKNOWN = "\0unknown"
+SEPARATORS = frozenset({";", "&&", "||", "|", "&", "|&", ";;", "\n"})
+OPENERS = frozenset({"(", "{", "`"})
+CLOSERS = frozenset({")", "}"})
+OPERATOR_CHARS = frozenset(";&|(){}")
+# Words that can stand where a command name goes without being one.
+KEYWORDS = frozenset({"!", "if", "then", "elif", "else", "do", "while", "until", "fi", "done"})
+SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "mksh"})
 
-SEPARATORS = {";", "&&", "||", "|", "&", "|&", ";;", "\n"}
-OPENERS = {"(", "{", "`"}
-CLOSERS = {")", "}"}
-KEYWORDS = {"!", "if", "then", "elif", "else", "do", "while", "until", "time", "{", "fi", "done"}
-SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "mksh"}
-# Wrappers that run the command after them: their options that take a separate value, the options among those that
-# change directory, and how many positional words they consume before the command (timeout's DURATION).
-WRAPPERS: Dict[str, Tuple[Set[str], Set[str], int]] = {
-    "command": (set(), set(), 0),
-    "builtin": (set(), set(), 0),
-    "exec": ({"-a"}, set(), 0),
-    "nohup": (set(), set(), 0),
-    "time": ({"-f", "-o"}, set(), 0),
-    "sudo": ({"-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U", "-T", "-R", "--chdir"}, {"-D", "--chdir"}, 0),
-    "doas": ({"-u", "-C"}, set(), 0),
-    "nice": ({"-n"}, set(), 0),
-    "ionice": ({"-c", "-n", "-p", "-P", "-u"}, set(), 0),
-    "env": ({"-u", "-C", "-S", "--unset", "--chdir", "--split-string"}, {"-C", "--chdir"}, 0),
-    "timeout": ({"-s", "-k", "--signal", "--kill-after"}, set(), 1),
-    "stdbuf": ({"-i", "-o", "-e"}, set(), 0),
-    "watch": ({"-n", "-d", "--interval"}, set(), 0),
-    "xargs": ({"-I", "-n", "-L", "-P", "-s", "-d", "-E", "-a", "--max-args", "--max-procs", "--delimiter"}, set(), 0),
-    "chronic": (set(), set(), 0),
-    "caffeinate": ({"-t", "-w"}, set(), 0),
+
+@dataclass(frozen=True)
+class Wrapper:
+    """A command that runs the command after it (sudo, env, timeout...)."""
+
+    takes_value: frozenset[str] = frozenset()  # Options whose value is the next word.
+    changes_dir: frozenset[str] = frozenset()  # Options among those that set the working directory.
+    positionals: int = 0  # Words consumed before the command, such as timeout's DURATION.
+
+
+WRAPPERS: dict[str, Wrapper] = {
+    "command": Wrapper(),
+    "builtin": Wrapper(),
+    "nohup": Wrapper(),
+    "chronic": Wrapper(),
+    "exec": Wrapper(frozenset({"-a"})),
+    "time": Wrapper(frozenset({"-f", "-o"})),
+    "sudo": Wrapper(
+        frozenset({"-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U", "-T", "-R", "--chdir"}),
+        frozenset({"-D", "--chdir"}),
+    ),
+    "doas": Wrapper(frozenset({"-u", "-C"})),
+    "nice": Wrapper(frozenset({"-n"})),
+    "ionice": Wrapper(frozenset({"-c", "-n", "-p", "-P", "-u"})),
+    "env": Wrapper(frozenset({"-u", "-C", "-S", "--unset", "--chdir", "--split-string"}), frozenset({"-C", "--chdir"})),
+    "timeout": Wrapper(frozenset({"-s", "-k", "--signal", "--kill-after"}), positionals=1),
+    "stdbuf": Wrapper(frozenset({"-i", "-o", "-e"})),
+    "watch": Wrapper(frozenset({"-n", "-d", "--interval"})),
+    "xargs": Wrapper(
+        frozenset({"-I", "-n", "-L", "-P", "-s", "-d", "-E", "-a", "--max-args", "--max-procs", "--delimiter"})
+    ),
+    "caffeinate": Wrapper(frozenset({"-t", "-w"})),
 }
+
 # Commands that can't change the repository's files (without a redirection). Anything else earlier in the same line
 # makes the guard stop trusting what it sees on disk for the git commands after it.
-READ_ONLY = {"echo", "printf", "ls", "pwd", "cat", "head", "tail", "grep", "egrep", "rg", "wc", "true", ":", "test",
-             "[", "[[", "which", "type", "date", "sleep", "whoami", "uname", "env", "printenv", "cd", "pushd", "popd",
-             "basename", "dirname", "realpath", "readlink", "stat", "file", "diff", "less", "more", "tree", "du", "df"}
-GIT_READ_ONLY = {"status", "diff", "log", "show", "rev-parse", "ls-files", "ls-tree", "cat-file", "describe", "blame",
-                 "grep", "shortlog", "fetch", "help", "version", "whatchanged", "rev-list", "merge-base", "name-rev",
-                 "show-ref", "for-each-ref", "count-objects", "check-ignore", "var", "show-branch", "range-diff"}
-GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env",
-                       "--super-prefix", "--list-cmds"}
-SUB_OPTS_WITH_VALUE = {"-s", "--source", "-b", "-B", "-c", "-C", "--orphan", "--conflict", "-U", "--unified",
-                       "--inter-hunk-context", "-e", "--exclude", "--pathspec-from-file", "--reason", "-m", "--message",
-                       "--strategy", "-X", "--track"}
+READ_ONLY = frozenset({
+    "echo", "printf", "ls", "pwd", "cat", "head", "tail", "grep", "egrep", "rg", "wc", "true", ":", "test", "[",
+    "[[", "which", "type", "date", "sleep", "whoami", "uname", "printenv", "basename", "dirname", "realpath",
+    "readlink", "stat", "file", "diff", "less", "more", "tree", "du", "df",
+})  # fmt: skip
+GIT_READ_ONLY = frozenset({
+    "status", "diff", "log", "show", "rev-parse", "ls-files", "ls-tree", "cat-file", "describe", "blame", "grep",
+    "shortlog", "fetch", "help", "version", "whatchanged", "rev-list", "merge-base", "name-rev", "show-ref",
+    "for-each-ref", "count-objects", "check-ignore", "var", "show-branch", "range-diff",
+})  # fmt: skip
+GIT_GLOBAL_VALUE_OPTIONS = frozenset({
+    "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env", "--super-prefix",
+    "--list-cmds",
+})  # fmt: skip
+# Per subcommand, the options whose value is the next word, so that value isn't mistaken for a path or ref. Per
+# subcommand because git's options differ: `-m` takes a message in `commit` but is a plain switch in `checkout`.
+SUBCOMMAND_VALUE_OPTIONS: dict[str, frozenset[str]] = {
+    "checkout": frozenset({"-b", "-B", "--orphan", "--conflict", "--pathspec-from-file"}),
+    "switch": frozenset({"-c", "-C", "--orphan", "--conflict"}),
+    "restore": frozenset({"-s", "--source", "--conflict", "--pathspec-from-file"}),
+    "reset": frozenset({"--pathspec-from-file"}),
+    "rm": frozenset({"--pathspec-from-file"}),
+    "clean": frozenset({"-e", "--exclude"}),
+    "stash": frozenset({"-m", "--message", "--pathspec-from-file"}),
+    "worktree": frozenset({"--reason"}),
+    "update-ref": frozenset({"-m"}),
+}
 GLOB = re.compile(r"[*?\[]")
 HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_][\w.-]*)\2")
-SHELL_AT_LINE = re.compile(r"(^|[|;&(]\s*|\b(?:then|do)\s+)(?:\S*/)?(?:sh|bash|zsh|dash|ksh|mksh)\b")
+SHELL_BEFORE = re.compile(r"(^|[|;&(]\s*|\b(?:then|do)\s+)(?:\S*/)?(?:sh|bash|zsh|dash|ksh|mksh)\b")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Data
 
 
 @dataclass
 class Risk:
-    """A git invocation that may discard work, and what to check to know whether it would."""
+    """A git invocation that may discard work, and what to ask git to know whether it would.
+
+    `checks` names what may be lost: "tracked" (uncommitted changes), "untracked", "ignored", "stash" (entries),
+    "worktree" (a linked worktree's files), "overlap-all" / "overlap-ignored" (files on disk that `target` tracks and
+    would overwrite), "require-force" (only if clean.requireForce is off). A Risk with `unknown_reason` set is not
+    checked at all: the guard asks.
+    """
 
     summary: str
-    # "tracked", "untracked", "ignored", "stash", "worktree", "overlap-all", "overlap-ignored", "require-force",
-    # or "unknown" (the guard can't tell; ask).
-    checks: List[str]
-    paths: List[str] = field(default_factory=list)
-    cwd: str = "."
-    target: Optional[str] = None  # The commit a checkout/switch/reset moves to, for the overlap checks.
-    force: bool = False  # worktree remove --force
-    why_unknown: str = ""
+    cwd: str | None  # None: a directory the guard couldn't resolve.
+    checks: tuple[str, ...] = ()
+    paths: tuple[str, ...] = ()
+    target: str | None = None
+    force: bool = False
+    unknown_reason: str | None = None
 
 
-@dataclass
-class Decision:
-    decision: str  # "ask" or "allow"
-    reason: str
+@dataclass(frozen=True)
+class Safe:
+    """Nothing would be lost."""
+
+
+@dataclass(frozen=True)
+class Loses:
+    what: str
+
+
+@dataclass(frozen=True)
+class Unknown:
+    why: str
+
+
+Outcome = Union[Safe, Loses, Unknown]
 
 
 @dataclass
 class Segment:
-    argv: List[str]
-    redirected: bool = False
-    herestrings: List[str] = field(default_factory=list)
+    """One simple command, with what the parser learned around it."""
+
+    argv: list[str]
+    redirected: bool = False  # Has an output redirection, so it may write files.
+    herestrings: list[str] = field(default_factory=list)
     piped_in: bool = False
 
 
@@ -110,15 +166,14 @@ class Segment:
 # Tokenizing
 
 
-def split_heredocs(command: str) -> str:
-    """Drops heredoc bodies, which are data, unless a shell reads them (`bash <<EOF`), in which case they are commands."""
-    lines = command.split("\n")
-    out: List[str] = []
-    pending: List[Tuple[str, bool, bool]] = []  # (delimiter, strip tabs, keep body)
-    for line in lines:
+def drop_heredoc_bodies(command: str) -> str:
+    """Removes heredoc bodies, which are data, unless a shell reads them (`bash <<EOF`): then they are commands."""
+    out: list[str] = []
+    pending: list[tuple[str, bool, bool]] = []  # (delimiter, strips leading tabs, body is commands)
+    for line in command.split("\n"):
         if pending:
-            delimiter, strip_tabs, keep = pending[0]
-            if (line.lstrip("\t") if strip_tabs else line) == delimiter:
+            delimiter, strips_tabs, keep = pending[0]
+            if (line.lstrip("\t") if strips_tabs else line) == delimiter:
                 pending.pop(0)
                 out.append("")
             else:
@@ -127,35 +182,48 @@ def split_heredocs(command: str) -> str:
         out.append(line)
         for match in HEREDOC.finditer(line):
             if line[max(0, match.start() - 1) : match.start()] == "<":
-                continue  # <<< is a here-string, handled by the tokenizer.
-            keep = bool(SHELL_AT_LINE.search(line[: match.start()]))
-            pending.append((match.group(3), match.group(1) == "-", keep))
+                continue  # `<<<` is a here-string, handled by the parser.
+            pending.append((match.group(3), match.group(1) == "-", bool(SHELL_BEFORE.search(line[: match.start()]))))
     return "\n".join(out)
 
 
-def tokenize(command: str) -> List[str]:
+def tokenize(command: str) -> list[str]:
     """Shell words and operators, close enough to bash for finding commands."""
-    text = split_heredocs(command.replace("\\\n", " "))
+    text = drop_heredoc_bodies(command.replace("\\\n", " "))
     text = text.replace("\n", " \n ").replace("`", " ` ")
-    lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|(){}<>")
+    lexer = shlex.shlex(text, posix=True, punctuation_chars="".join(sorted(OPERATOR_CHARS | {"<", ">"})))
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
-    lexer.commenters = ""
+    lexer.commenters = ""  # bash starts a comment only at a word's start; the parser handles that.
     try:
         return list(lexer)
     except ValueError:
         # Unbalanced quotes: still find the operators, so `git reset --hard; echo 'oops` is checked.
-        tokens: List[str] = []
+        tokens: list[str] = []
         for part in re.split(r"(&&|\|\||;|\||&|\n|\(|\)|`)", text):
-            tokens += [part] if part in SEPARATORS or part in "()`" else part.split()
+            if part in SEPARATORS or part in ("(", ")", "`"):
+                tokens.append(part)
+            else:
+                tokens += part.split()
         return tokens
 
 
-def _is_redirect(token: str) -> bool:
+# ---------------------------------------------------------------------------------------------------------------------
+# Parsing
+
+
+def is_redirect(token: str) -> bool:
     return bool(token) and set(token) <= set("<>&|0123456789") and ("<" in token or ">" in token)
 
 
-def parse(tokens: Sequence[str]) -> Iterator[Tuple[str, Optional[Segment]]]:
+def is_operator(token: str) -> bool:
+    if token in SEPARATORS or token in OPENERS or token in CLOSERS:
+        return True
+    # A run of operators the lexer grouped, such as `;(`.
+    return bool(token) and set(token) <= OPERATOR_CHARS
+
+
+def parse(tokens: Sequence[str]) -> Iterator[tuple[str, Segment | None]]:
     """Yields ("cmd", Segment) per simple command, ("open"/"close", None) at subshells, ("pipe", None) at `|`."""
     current = Segment([])
     in_comment = False
@@ -165,10 +233,7 @@ def parse(tokens: Sequence[str]) -> Iterator[Tuple[str, Optional[Segment]]]:
     while i < len(tokens):
         token = tokens[i]
         i += 1
-        operator = token in SEPARATORS or token in OPENERS or token in CLOSERS
-        if not operator and token and set(token) <= set(";&|(){}") and not _is_redirect(token):
-            operator = True  # A run of operators the lexer grouped, such as `;(`.
-        if operator:
+        if is_operator(token):
             in_comment = False
             if current.argv:
                 current.piped_in = piped
@@ -177,12 +242,12 @@ def parse(tokens: Sequence[str]) -> Iterator[Tuple[str, Optional[Segment]]]:
             piped = token in ("|", "|&")
             if piped:
                 yield "pipe", None
-            if token == "`":
+            elif token == "`":
                 backtick_open = not backtick_open
                 yield ("open" if backtick_open else "close"), None
-            elif token == "(" or token == "{" or token.endswith("("):
+            elif token.endswith(("(", "{")):
                 yield "open", None
-            elif token in CLOSERS or token.startswith(")"):
+            elif token.startswith((")", "}")):
                 yield "close", None
             continue
         if in_comment:
@@ -191,15 +256,14 @@ def parse(tokens: Sequence[str]) -> Iterator[Tuple[str, Optional[Segment]]]:
             # A comment, skipped only up to the next operator: it can make the guard ask more, never less.
             in_comment = True
             continue
-        if _is_redirect(token):
+        if is_redirect(token):
             if current.argv and current.argv[-1].isdigit():
-                current.argv.pop()
-            target = tokens[i] if i < len(tokens) and tokens[i] not in SEPARATORS else None
+                current.argv.pop()  # The file descriptor glued in front, as in `2>`.
+            target = tokens[i] if i < len(tokens) and not is_operator(tokens[i]) else None
             if token == "<<<" and target is not None:
                 current.herestrings.append(target)
-            if ">" in token:
-                current.redirected = True
-            if not token.endswith("&") and target is not None:
+            current.redirected = current.redirected or ">" in token
+            if target is not None and not token.endswith("&"):
                 i += 1
             continue
         current.argv.append(token)
@@ -208,9 +272,9 @@ def parse(tokens: Sequence[str]) -> Iterator[Tuple[str, Optional[Segment]]]:
         yield "cmd", current
 
 
-def substitutions(word: str) -> List[str]:
-    """The commands inside `$(...)` and backticks within one quoted word."""
-    found: List[str] = []
+def substitutions(word: str) -> list[str]:
+    """The commands inside `$(...)` and backticks within one word, including quoted ones."""
+    found: list[str] = []
     i = 0
     while i < len(word):
         if word.startswith("$(", i):
@@ -222,11 +286,8 @@ def substitutions(word: str) -> List[str]:
             i = j
         elif word[i] == "`":
             j = word.find("`", i + 1)
-            if j < 0:
-                found.append(word[i + 1 :])
-                break
-            found.append(word[i + 1 : j])
-            i = j + 1
+            found.append(word[i + 1 :] if j < 0 else word[i + 1 : j])
+            i = len(word) if j < 0 else j + 1
         else:
             i += 1
     return [inner for inner in found if inner.strip()]
@@ -236,64 +297,66 @@ def substitutions(word: str) -> List[str]:
 # Resolving directories
 
 
-def resolve_dir(base: str, target: Optional[str]) -> str:
-    """Where `cd target` (or `git -C target`) lands from `base`; UNKNOWN when that can't be known statically."""
-    if base == UNKNOWN:
-        return UNKNOWN
+def resolve_dir(base: str | None, target: str | None) -> str | None:
+    """Where `cd target` (or `git -C target`) lands from `base`; None when that can't be known before it runs."""
+    if base is None:
+        return None
     if target is None:
         return os.path.expanduser("~")
     if target in ("$(git rev-parse --show-toplevel)", "`git rev-parse --show-toplevel`"):
-        top = _toplevel(base)
-        return top if top else UNKNOWN
+        return toplevel(base)
     if target == "-" or "$" in target or "`" in target or GLOB.search(target):
-        return UNKNOWN
+        return None
     target = os.path.expanduser(target)
     path = os.path.normpath(target if os.path.isabs(target) else os.path.join(base, target))
-    return path if os.path.isdir(path) else UNKNOWN
+    return path if os.path.isdir(path) else None
 
 
-def _toplevel(cwd: str) -> Optional[str]:
+def toplevel(cwd: str) -> str | None:
     try:
-        result = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                                timeout=GIT_CALL_SECONDS)
+        result = subprocess.run(
+            ["git", "-C", cwd, "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=GIT_CALL_SECONDS,
+            check=False,
+        )
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return None
-    return result.stdout.strip() or None if result.returncode == 0 else None
+    return (result.stdout.strip() or None) if result.returncode == 0 else None
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Classifying
+# Classifying: shell level
 
 
-def strip_prefix(argv: List[str], cwd: str) -> Tuple[List[str], str]:
+def strip_prefix(argv: list[str], cwd: str | None) -> tuple[list[str], str | None]:
     """Drops shell keywords, VAR=value assignments and wrappers, keeping what they run and where they run it."""
     i = 0
     while i < len(argv):
         word = argv[i]
-        name = os.path.basename(word)
-        if word in KEYWORDS:
+        wrapper = WRAPPERS.get(os.path.basename(word))
+        if word in KEYWORDS or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", word):
             i += 1
-        elif re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", word):
-            i += 1
-        elif name in WRAPPERS:
-            takes_value, changes_dir, positional = WRAPPERS[name]
+        elif wrapper is not None:
             i += 1
             while i < len(argv) and argv[i].startswith("-") and argv[i] != "--":
-                option, i = argv[i], i + 1
+                option = argv[i]
+                i += 1
                 head, _, inline = option.partition("=")
-                if head in changes_dir:
+                if head in wrapper.changes_dir:
                     cwd = resolve_dir(cwd, inline or (argv[i] if i < len(argv) else None))
-                if option in takes_value and not inline:
+                if option in wrapper.takes_value:
                     i += 1
             if i < len(argv) and argv[i] == "--":
                 i += 1
-            i += positional
+            i += wrapper.positionals
         else:
             break
     return argv[i:], cwd
 
 
-def shell_command_string(argv: List[str]) -> Optional[str]:
+def shell_command_string(argv: list[str]) -> str | None:
     """The string a shell runs with -c, including bundled flags (-lc, -ec) and `--`."""
     wants_c = False
     i = 1
@@ -304,99 +367,150 @@ def shell_command_string(argv: List[str]) -> Optional[str]:
             break
         if word in ("-o", "+o", "-O", "+O"):
             i += 2
-            continue
-        if word.startswith(("-", "+")) and not word.startswith("--"):
+        elif word.startswith(("-", "+")) and not word.startswith("--"):
             wants_c = wants_c or "c" in word[1:]
             i += 1
-            continue
-        if word.startswith("--"):
+        elif word.startswith("--"):
             i += 1
-            continue
-        break
+        else:
+            break
     return argv[i] if wants_c and i < len(argv) else None
 
 
-def _unknown(summary: str, cwd: str, why: str) -> Risk:
-    return Risk(summary, ["unknown"], cwd=cwd, why_unknown=why)
-
-
-def classify(command: str, cwd: str, depth: int = 0) -> List[Risk]:
+def classify(command: str, cwd: str | None, depth: int = 0) -> list[Risk]:
     """Every git invocation in `command` that may discard work, with the directory each one acts on."""
     if depth > MAX_DEPTH:
-        return [_unknown("a command nested deeper than craft follows", cwd, "it is nested too deeply")]
-    risks: List[Risk] = []
-    stack: List[str] = []
+        return [Risk("a command nested deeper than craft follows", cwd, unknown_reason="it is nested too deeply")]
+    risks: list[Risk] = []
+    stack: list[str | None] = []
     here = cwd
     changed = False  # Whether an earlier command in this line may have changed what is on disk.
-    last_text: Optional[str] = None  # What the previous command echoed, for `echo '...' | sh`.
+    echoed: str | None = None  # What the previous command printed, for `echo '...' | sh`.
     for kind, segment in parse(tokenize(command)):
         if kind == "open":
             stack.append(here)
-            continue
-        if kind == "close":
+        elif kind == "close":
             here = stack.pop() if stack else here
-            continue
-        if kind == "pipe" or segment is None:
-            continue
-        argv, where = strip_prefix(segment.argv, here)
-        for word in argv:
-            for inner in substitutions(word):
-                risks += classify(inner, where, depth + 1)
-        if not argv:
-            continue
-        name = os.path.basename(argv[0])
-        echoed = last_text
-        last_text = " ".join(argv[1:]) if name in ("echo", "printf") else None
-
-        if name in ("cd", "pushd", "chdir"):
-            operands = [a for a in argv[1:] if a not in ("-L", "-P", "-e", "-@")]
-            here = resolve_dir(where, operands[0] if operands else None)
-            continue
-        if name == "popd":
-            here = UNKNOWN
-            continue
-        if name in SHELLS:
-            inner = shell_command_string(argv)
-            sources = [inner] if inner is not None else list(segment.herestrings)
-            if inner is None and segment.piped_in and echoed is not None:
-                sources.append(echoed)
-            for source in sources:
-                found = classify(source, where, depth + 1)
-                risks += [_after_changes(r) for r in found] if changed else found
-            changed = True
-            continue
-        if name == "eval":
-            found = classify(" ".join(argv[1:]), where, depth + 1)
-            risks += [_after_changes(r) for r in found] if changed else found
-            changed = True
-            continue
-        if name == "git":
-            risk, mutates = classify_git(argv[1:], where, segment.argv, depth)
-            if risk:
-                risks.append(_after_changes(risk) if changed else risk)
-            changed = changed or mutates or segment.redirected
-            continue
-        if name not in READ_ONLY or segment.redirected:
-            changed = True
+        elif kind == "cmd" and segment is not None:
+            here, changed, echoed, found = _classify_segment(segment, here, changed, echoed, depth)
+            risks += found
     return risks
 
 
+def _classify_segment(
+    segment: Segment, here: str | None, changed: bool, echoed: str | None, depth: int
+) -> tuple[str | None, bool, str | None, list[Risk]]:
+    """Classifies one simple command. Returns the new (directory, changed, echoed text, risks)."""
+    argv, where = strip_prefix(segment.argv, here)
+    risks = [risk for word in argv for inner in substitutions(word) for risk in classify(inner, where, depth + 1)]
+    if not argv:
+        return here, changed, None, risks
+    name = os.path.basename(argv[0])
+    prints = " ".join(argv[1:]) if name in ("echo", "printf") else None
+
+    def after_earlier(found: list[Risk]) -> list[Risk]:
+        return [_after_changes(risk) for risk in found] if changed else found
+
+    if name in ("cd", "pushd", "chdir"):
+        operands = [a for a in argv[1:] if a not in ("-L", "-P", "-e", "-@")]
+        return resolve_dir(where, operands[0] if operands else None), changed, None, risks
+    if name == "popd":
+        return None, changed, None, risks
+    if name in SHELLS:
+        inner = shell_command_string(argv)
+        sources = [inner] if inner is not None else list(segment.herestrings)
+        if inner is None and segment.piped_in and echoed is not None:
+            sources.append(echoed)
+        for source in sources:
+            risks += after_earlier(classify(source, where, depth + 1))
+        return here, True, None, risks
+    if name == "eval":
+        risks += after_earlier(classify(" ".join(argv[1:]), where, depth + 1))
+        return here, True, None, risks
+    if name == "git":
+        risk, mutates = classify_git(argv[1:], where, segment.argv, depth)
+        if risk is not None:
+            risks += after_earlier([risk])
+        return here, changed or mutates or segment.redirected, None, risks
+    return here, changed or segment.redirected or name not in READ_ONLY, prints, risks
+
+
 def _after_changes(risk: Risk) -> Risk:
-    if "unknown" not in risk.checks:
-        risk.checks = ["unknown"]
-        risk.why_unknown = "an earlier command in the same line may change the repository first"
+    if risk.unknown_reason is None:
+        risk.unknown_reason = "an earlier command in the same line may change the repository first"
     return risk
 
 
-def classify_git(args: List[str], cwd: str, raw: List[str], depth: int) -> Tuple[Optional[Risk], bool]:
-    """(the risk, whether this invocation may change the repository)."""
+# ---------------------------------------------------------------------------------------------------------------------
+# Classifying: git level
+
+
+def matches(word: str, flag: str) -> bool:
+    """Whether `word` is `flag`. Long options match by prefix, as git accepts unambiguous abbreviations; short flags
+    match inside bundles (`-xdf`)."""
+    if flag.startswith("--"):
+        head = word.split("=", 1)[0]
+        return len(head) > 2 and head.startswith("--") and flag.startswith(head)
+    if word == flag:
+        return True
+    return len(flag) == 2 and word.startswith("-") and not word.startswith("--") and flag[1] in word[1:]
+
+
+def has(words: Sequence[str], *flags: str) -> bool:
+    return any(matches(word, flag) for word in words for flag in flags)
+
+
+@dataclass
+class Invocation:
+    """One git subcommand's arguments, split the way the classifiers need them."""
+
+    sub: str
+    options: list[str]  # Everything before `--`.
+    operands: list[str]  # Non-option words before `--`, without option values.
+    after: list[str]  # Paths after `--`.
+    cwd: str | None
+    config: dict[str, str]  # From `git -c key=value`, keys lower-cased.
+
+    @classmethod
+    def build(cls, sub: str, rest: list[str], cwd: str | None, config: dict[str, str]) -> Invocation:
+        if "--" in rest:
+            cut = rest.index("--")
+            before, after = rest[:cut], rest[cut + 1 :]
+        else:
+            before, after = rest, []
+        value_options = SUBCOMMAND_VALUE_OPTIONS.get(sub, frozenset())
+        operands: list[str] = []
+        skip = False
+        for word in before:
+            if skip:
+                skip = False
+            elif word.startswith("-"):
+                skip = word in value_options
+            else:
+                operands.append(word)
+        return cls(sub, before, operands, after, cwd, config)
+
+    def has(self, *flags: str) -> bool:
+        return has(self.options, *flags)
+
+    def risk(self, summary: str, checks: Sequence[str] = (), paths: Sequence[str] = (), **extra: object) -> Risk:
+        return Risk(summary, self.cwd, tuple(checks), tuple(paths), **extra)  # type: ignore[arg-type]
+
+    def looks_like_path(self, word: str) -> bool:
+        if word in (".", ":/") or word.startswith(":") or GLOB.search(word):
+            return True
+        return self.cwd is not None and os.path.exists(os.path.join(self.cwd, word))
+
+
+def classify_git(args: list[str], cwd: str | None, raw: list[str], depth: int) -> tuple[Risk | None, bool]:
+    """(the risk this git invocation carries, whether it may change the repository)."""
     here = cwd
     opaque = any(word.startswith(("GIT_DIR=", "GIT_WORK_TREE=")) for word in raw)
-    config: Dict[str, str] = {}
+    config: dict[str, str] = {}
     i = 0
     while i < len(args) and args[i].startswith("-"):
         option = args[i]
-        if option in GIT_OPTS_WITH_VALUE and i + 1 < len(args):
+        if option in GIT_GLOBAL_VALUE_OPTIONS and i + 1 < len(args):
             value = args[i + 1]
             if option == "-C":
                 here = resolve_dir(here, value)
@@ -407,198 +521,230 @@ def classify_git(args: List[str], cwd: str, raw: List[str], depth: int) -> Tuple
                 opaque = True
             i += 2
             continue
-        if option.startswith(("--git-dir=", "--work-tree=")):
-            opaque = True
+        opaque = opaque or option.startswith(("--git-dir=", "--work-tree="))
         i += 1
     if i >= len(args):
         return None, False
     sub, rest = args[i], args[i + 1 :]
 
     if sub == "submodule" and rest[:1] == ["foreach"]:
-        inner = " ".join(w for w in rest[1:] if not w.startswith("--"))
-        found = classify(inner, UNKNOWN, depth + 1)
+        inner = " ".join(word for word in rest[1:] if not word.startswith("--"))
+        found = classify(inner, None, depth + 1)
         return (found[0] if found else None), True
 
-    risk = _classify_subcommand(sub, rest, here, config)
-    if risk is not None:
-        risk.cwd = here
+    invocation = Invocation.build(sub, rest, here, config)
+    classifier = CLASSIFIERS.get(sub)
+    risk = classifier(invocation) if classifier else None
+    if risk is not None and risk.unknown_reason is None:
         if opaque:
-            risk.checks, risk.why_unknown = ["unknown"], "the repository is set by --git-dir, --work-tree or GIT_DIR"
-        elif here == UNKNOWN and "unknown" not in risk.checks:
-            risk.checks, risk.why_unknown = ["unknown"], "craft couldn't work out which directory it runs in"
-    return risk, not _git_read_only(sub, rest)
+            risk.unknown_reason = "the repository is set by --git-dir, --work-tree or GIT_DIR"
+        elif here is None:
+            risk.unknown_reason = "craft couldn't work out which directory it runs in"
+    return risk, not git_read_only(invocation)
 
 
-def _git_read_only(sub: str, rest: List[str]) -> bool:
-    if sub in GIT_READ_ONLY:
+def git_read_only(inv: Invocation) -> bool:
+    if inv.sub in GIT_READ_ONLY:
         return True
-    words = [w for w in rest if not w.startswith("-")]
-    if sub in ("branch", "tag"):
-        return not words or _has(rest, "--list", "-l")
-    if sub == "remote":
+    words = inv.operands
+    if inv.sub in ("branch", "tag"):
+        return not words or inv.has("--list", "-l")
+    if inv.sub == "remote":
         return not words or words[0] in ("show", "get-url")
-    if sub == "config":
-        return _has(rest, "--get", "--get-all", "--list", "-l", "--get-regexp")
-    if sub == "stash":
+    if inv.sub == "config":
+        return inv.has("--get", "--get-all", "--list", "-l", "--get-regexp")
+    if inv.sub in ("stash", "worktree"):
         return words[:1] in (["list"], ["show"])
-    if sub in ("worktree", "reflog"):
-        return words[:1] in (["list"], ["show"]) or (sub == "reflog" and not words)
+    if inv.sub == "reflog":
+        return not words or words[0] == "show"
     return False
 
 
-def _matches(word: str, flag: str) -> bool:
-    """Whether `word` is `flag`. Long options match by prefix, as git accepts unambiguous abbreviations."""
-    if flag.startswith("--"):
-        head = word.split("=", 1)[0]
-        return len(head) > 2 and head.startswith("--") and flag.startswith(head)
-    if word == flag:
-        return True
-    return len(flag) == 2 and word.startswith("-") and not word.startswith("--") and flag[1] in word[1:]
-
-
-def _has(words: Sequence[str], *flags: str) -> bool:
-    return any(_matches(word, flag) for word in words for flag in flags)
-
-
-def _operands(before: List[str]) -> List[str]:
-    """Non-option words, skipping the values of options that take one."""
-    out: List[str] = []
-    skip = False
-    for word in before:
-        if skip:
-            skip = False
-            continue
-        if word.startswith("-"):
-            if word in SUB_OPTS_WITH_VALUE:
-                skip = True
-            continue
-        out.append(word)
-    return out
-
-
-def _classify_subcommand(sub: str, rest: List[str], cwd: str, config: Dict[str, str]) -> Optional[Risk]:
-    if "--" in rest:
-        cut = rest.index("--")
-        before, after = rest[:cut], rest[cut + 1 :]
-    else:
-        before, after = rest, []
-    words = _operands(before)
-    from_file = _has(before, "--pathspec-from-file")
-
-    def looks_like_path(word: str) -> bool:
-        if word in (".", ":/") or word.startswith(":") or GLOB.search(word):
-            return True
-        return cwd != UNKNOWN and os.path.exists(os.path.join(cwd, word))
-
-    if sub == "reset":
-        target = words[0] if words else None
-        if _has(before, "--hard"):
-            checks = ["tracked"] + (["overlap-all"] if target else [])
-            return Risk("git reset --hard discards uncommitted changes and overwrites files in its way", checks,
-                        after, target=target)
-        if _has(before, "--merge"):
-            return Risk("git reset --merge can discard staged changes", ["tracked"], after, target=target)
-        return None
-
-    if sub in ("checkout", "switch"):
-        forced = _has(before, "-f", "--force") or (sub == "switch" and _has(before, "--discard-changes"))
-        creating = _has(before, "-b", "-B", "--orphan", "-c", "-C")
-        if sub == "checkout" and _has(before, "-p", "--patch"):
-            return Risk("git checkout --patch discards the hunks it is told to", ["tracked"], after)
-        if sub == "checkout" and from_file:
-            return Risk("git checkout --pathspec-from-file overwrites changes in the listed paths", ["tracked"])
-        if sub == "checkout" and after:
-            checks = ["tracked"] + (["untracked"] if words else [])
-            return Risk("git checkout <paths> overwrites uncommitted changes in those paths", checks, after)
-        if sub == "checkout" and not creating and words:
-            if cwd == UNKNOWN:
-                return _unknown("git checkout may overwrite uncommitted changes", cwd,
-                                "craft couldn't tell whether its arguments are paths")
-            paths = [w for w in words if looks_like_path(w)]
-            if paths:
-                return Risk("git checkout <paths> overwrites uncommitted changes in those paths", ["tracked"], paths)
-        target = (words[0] if words else None) if not creating else (words[0] if words else None)
-        if forced:
-            return Risk(f"git {sub} --force discards uncommitted changes and overwrites files in its way",
-                        ["tracked"] + (["overlap-all"] if target else []), target=target)
-        if target and target != "-":
-            return Risk(f"git {sub} overwrites ignored files that {target} tracks", ["overlap-ignored"], target=target)
-        return None
-
-    if sub == "restore":
-        if _has(before, "-S", "--staged") and not _has(before, "-W", "--worktree"):
-            return None
-        if from_file:
-            return Risk("git restore --pathspec-from-file discards changes in the listed paths", ["tracked"])
-        paths = after or words
-        if not paths:
-            return None  # git refuses: "you must specify path(s) to restore".
-        checks = ["tracked"] + (["untracked"] if _has(before, "-s", "--source") else [])
-        return Risk("git restore discards uncommitted changes in those paths", checks, paths)
-
-    if sub == "clean":
-        if _has(before, "-n", "--dry-run", "-i", "--interactive"):
-            return None
-        if _has(before, "-X"):
-            checks = ["ignored"]
-        elif _has(before, "-x"):
-            checks = ["untracked", "ignored"]
-        else:
-            checks = ["untracked"]
-        if not _has(before, "-f", "--force"):
-            if config.get("clean.requireforce") in ("false", "no", "off", "0"):
-                return Risk("git clean deletes files git doesn't track", checks, after)
-            return Risk("git clean deletes files git doesn't track", ["require-force"] + checks, after)
-        return Risk("git clean deletes files git doesn't track", checks, after)
-
-    if sub == "rm" and _has(before, "-f", "--force") and not _has(before, "--cached"):
-        if from_file:
-            return Risk("git rm --force deletes the listed files with their changes", ["tracked"])
-        return Risk("git rm --force deletes files with uncommitted changes", ["tracked"], after or words)
-
-    if sub == "mv" and _has(before, "-f", "--force") and len(words) >= 2:
-        return Risk("git mv --force overwrites its destination", ["tracked", "untracked"], [words[-1]])
-
-    if sub in ("merge", "rebase", "cherry-pick", "revert", "am") and _has(before, "--abort"):
-        return Risk(f"git {sub} --abort can discard uncommitted changes", ["tracked"])
-
-    if sub == "read-tree" and _has(before, "-u") and _has(before, "--reset"):
-        return Risk("git read-tree -u --reset overwrites the working tree", ["tracked"])
-
-    if sub == "checkout-index" and _has(before, "-f", "--force"):
-        return Risk("git checkout-index --force overwrites the working tree", ["tracked"], after or words)
-
-    if sub == "worktree" and words[:1] == ["remove"]:
-        target = words[1] if len(words) > 1 else None
-        return Risk("git worktree remove deletes that worktree's files", ["worktree"], [target] if target else [],
-                    force=_has(before, "-f", "--force"))
-
-    if sub == "submodule" and words[:1] in (["update"], ["deinit"]) and _has(before, "-f", "--force"):
-        return _unknown(f"git submodule {words[0]} --force can discard changes in submodules", cwd,
-                        "craft doesn't check inside submodules")
-
-    if sub == "stash":
-        action = words[0] if words else ""
-        if action in ("drop", "clear"):
-            return Risk(f"git stash {action} deletes saved work", ["stash"])
-        return None
-
-    if sub == "update-ref" and _has(before, "-d") and any(w in ("refs/stash", "stash") for w in words):
-        return Risk("deleting refs/stash deletes every stash entry", ["stash"])
-
-    if sub == "reflog" and words[:1] in (["expire"], ["delete"]):
-        refs = words[1:]
-        if _has(before, "--all") or any(r.startswith(("stash", "refs/stash")) for r in refs):
-            return Risk(f"git reflog {words[0]} can delete stash entries", ["stash"])
+def _reset(inv: Invocation) -> Risk | None:
+    target = inv.operands[0] if inv.operands else None
+    if inv.has("--hard"):
+        checks = ["tracked", "overlap-all"] if target else ["tracked"]
+        summary = "git reset --hard discards uncommitted changes and overwrites files in its way"
+        return inv.risk(summary, checks, inv.after, target=target)
+    if inv.has("--merge"):
+        return inv.risk("git reset --merge can discard staged changes", ["tracked"], inv.after)
     return None
+
+
+def _checkout_or_switch(inv: Invocation) -> Risk | None:
+    sub = inv.sub
+    if sub == "checkout":
+        paths_risk = _checkout_paths(inv)
+        if paths_risk is not None:
+            return paths_risk
+    creating = inv.has("-b", "-B", "--orphan") if sub == "checkout" else inv.has("-c", "-C", "--orphan")
+    forced = inv.has("-f", "--force") or (sub == "switch" and inv.has("--discard-changes"))
+    # The branch moved to, or when creating one, its start point (the new name was an option's value).
+    target = inv.operands[0] if inv.operands else None
+    if creating and target is None:
+        return None
+    if forced:
+        checks = ["tracked", "overlap-all"] if target else ["tracked"]
+        return inv.risk(
+            f"git {sub} --force discards uncommitted changes and overwrites files in its way", checks, target=target
+        )
+    if target and target != "-":
+        return inv.risk(f"git {sub} overwrites ignored files that {target} tracks", ["overlap-ignored"], target=target)
+    return None
+
+
+def _checkout_paths(inv: Invocation) -> Risk | None:
+    """`git checkout` used to overwrite paths rather than to switch branches."""
+    summary = "git checkout <paths> overwrites uncommitted changes in those paths"
+    if inv.has("-p", "--patch"):
+        return inv.risk("git checkout --patch discards the hunks it is told to", ["tracked"], inv.after)
+    if inv.has("--pathspec-from-file"):
+        return inv.risk("git checkout --pathspec-from-file overwrites changes in the listed paths", ["tracked"])
+    if inv.after:
+        # With a commit before `--`, files untracked here but present in that commit are overwritten too.
+        return inv.risk(summary, ["tracked", "untracked"] if inv.operands else ["tracked"], inv.after)
+    if inv.has("-b", "-B", "--orphan") or not inv.operands:
+        return None
+    if inv.cwd is None:
+        return inv.risk(
+            "git checkout may overwrite uncommitted changes",
+            unknown_reason="craft couldn't tell whether its arguments are paths",
+        )
+    paths = [word for word in inv.operands if inv.looks_like_path(word)]
+    return inv.risk(summary, ["tracked"], paths) if paths else None
+
+
+def _restore(inv: Invocation) -> Risk | None:
+    if inv.has("-S", "--staged") and not inv.has("-W", "--worktree"):
+        return None
+    if inv.has("--pathspec-from-file"):
+        return inv.risk("git restore --pathspec-from-file discards changes in the listed paths", ["tracked"])
+    paths = inv.after or inv.operands
+    if not paths:
+        return None  # git refuses: "you must specify path(s) to restore".
+    checks = ["tracked", "untracked"] if inv.has("-s", "--source") else ["tracked"]
+    return inv.risk("git restore discards uncommitted changes in those paths", checks, paths)
+
+
+def _clean(inv: Invocation) -> Risk | None:
+    if inv.has("-n", "--dry-run", "-i", "--interactive"):
+        return None
+    if inv.has("-X"):
+        checks = ["ignored"]
+    elif inv.has("-x"):
+        checks = ["untracked", "ignored"]
+    else:
+        checks = ["untracked"]
+    forced = inv.has("-f", "--force") or inv.config.get("clean.requireforce") in ("false", "no", "off", "0")
+    return inv.risk(
+        "git clean deletes files git doesn't track", checks if forced else ["require-force", *checks], inv.after
+    )
+
+
+def _rm(inv: Invocation) -> Risk | None:
+    if not inv.has("-f", "--force") or inv.has("--cached"):
+        return None
+    if inv.has("--pathspec-from-file"):
+        return inv.risk("git rm --force deletes the listed files with their changes", ["tracked"])
+    return inv.risk("git rm --force deletes files with uncommitted changes", ["tracked"], inv.after or inv.operands)
+
+
+def _mv(inv: Invocation) -> Risk | None:
+    if inv.has("-f", "--force") and len(inv.operands) >= 2:
+        return inv.risk("git mv --force overwrites its destination", ["tracked", "untracked"], [inv.operands[-1]])
+    return None
+
+
+def _abort(inv: Invocation) -> Risk | None:
+    if inv.has("--abort"):
+        return inv.risk(f"git {inv.sub} --abort can discard uncommitted changes", ["tracked"])
+    return None
+
+
+def _read_tree(inv: Invocation) -> Risk | None:
+    if inv.has("-u") and inv.has("--reset"):
+        return inv.risk("git read-tree -u --reset overwrites the working tree", ["tracked"])
+    return None
+
+
+def _checkout_index(inv: Invocation) -> Risk | None:
+    if inv.has("-f", "--force"):
+        return inv.risk(
+            "git checkout-index --force overwrites the working tree", ["tracked"], inv.after or inv.operands
+        )
+    return None
+
+
+def _worktree(inv: Invocation) -> Risk | None:
+    if inv.operands[:1] != ["remove"]:
+        return None
+    target = inv.operands[1:2]
+    return inv.risk(
+        "git worktree remove deletes that worktree's files", ["worktree"], target, force=inv.has("-f", "--force")
+    )
+
+
+def _submodule(inv: Invocation) -> Risk | None:
+    action = inv.operands[0] if inv.operands else ""
+    if action in ("update", "deinit") and inv.has("-f", "--force"):
+        return inv.risk(
+            f"git submodule {action} --force can discard changes in submodules",
+            unknown_reason="craft doesn't check inside submodules",
+        )
+    return None
+
+
+def _stash(inv: Invocation) -> Risk | None:
+    action = inv.operands[0] if inv.operands else ""
+    if action in ("drop", "clear"):
+        return inv.risk(f"git stash {action} deletes saved work", ["stash"])
+    return None
+
+
+def _update_ref(inv: Invocation) -> Risk | None:
+    if inv.has("-d") and any(word in ("refs/stash", "stash") for word in inv.operands):
+        return inv.risk("deleting refs/stash deletes every stash entry", ["stash"])
+    return None
+
+
+def _reflog(inv: Invocation) -> Risk | None:
+    action, refs = (inv.operands[0], inv.operands[1:]) if inv.operands else ("", [])
+    if action in ("expire", "delete") and (
+        inv.has("--all") or any(ref.startswith(("stash", "refs/stash")) for ref in refs)
+    ):
+        return inv.risk(f"git reflog {action} can delete stash entries", ["stash"])
+    return None
+
+
+CLASSIFIERS: dict[str, Callable[[Invocation], Risk | None]] = {
+    "reset": _reset,
+    "checkout": _checkout_or_switch,
+    "switch": _checkout_or_switch,
+    "restore": _restore,
+    "clean": _clean,
+    "rm": _rm,
+    "mv": _mv,
+    "merge": _abort,
+    "rebase": _abort,
+    "cherry-pick": _abort,
+    "revert": _abort,
+    "am": _abort,
+    "read-tree": _read_tree,
+    "checkout-index": _checkout_index,
+    "worktree": _worktree,
+    "submodule": _submodule,
+    "stash": _stash,
+    "update-ref": _update_ref,
+    "reflog": _reflog,
+}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Checking what would be lost
 
 
-class CannotTell(Exception):
-    pass
+class CannotTell(Exception):  # noqa: N818 - control flow, not an error report.
+    """git couldn't answer in time, or at all."""
 
 
 class Clock:
@@ -609,7 +755,7 @@ class Clock:
         return self.deadline - time.monotonic()
 
 
-def _git(clock: Clock, cwd: str, *args: str) -> Optional[str]:
+def run_git(clock: Clock, cwd: str, *args: str) -> str | None:
     """git's stdout, or None when it exits non-zero. Raises CannotTell when it can't answer in time or at all."""
     budget = min(GIT_CALL_SECONDS, clock.remaining())
     if budget <= 0:
@@ -621,156 +767,150 @@ def _git(clock: Clock, cwd: str, *args: str) -> Optional[str]:
             text=True,
             timeout=budget,
             env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
+            check=False,
         )
-    except (subprocess.TimeoutExpired, ValueError) as error:
+    except (subprocess.TimeoutExpired, ValueError, OSError) as error:
         raise CannotTell from error
-    except OSError:
-        return None
     return result.stdout if result.returncode == 0 else None
 
 
-def _plural(count: int, noun: str) -> str:
+def plural(count: int, noun: str) -> str:
     if count == 1:
         return f"1 {noun}"
-    if noun.endswith("entry"):
-        return f"{count} {noun[:-1]}ies"
-    return f"{count} {noun}s"
+    return f"{count} {noun[:-1]}ies" if noun.endswith("y") else f"{count} {noun}s"
 
 
-def _status_counts(clock: Clock, cwd: str, kinds: Sequence[str], paths: Sequence[str]) -> Dict[str, int]:
+def status_counts(clock: Clock, cwd: str, kinds: Sequence[str], paths: Sequence[str]) -> dict[str, int]:
+    """How many changed tracked, untracked and ignored files `git status` reports, limited to `paths`."""
     untracked = "all" if ("untracked" in kinds or "ignored" in kinds) else "no"
     args = ["status", "--porcelain=v1", "-z", f"--untracked-files={untracked}"]
     if "ignored" in kinds:
         args.append("--ignored")
     if paths:
         args += ["--", *paths]
-    status = _git(clock, cwd, *args)
+    status = run_git(clock, cwd, *args)
     if status is None:
         raise CannotTell
     counts = {"tracked": 0, "untracked": 0, "ignored": 0}
-    skip_next = False
-    for entry in status.split("\0"):
-        if skip_next or not entry:
-            skip_next = False
+    entries = iter(status.split("\0"))
+    for entry in entries:
+        if not entry:
             continue
         code = entry[:2]
         if code[0] in "RC":
-            skip_next = True  # A rename's original path follows.
+            next(entries, None)  # A rename or copy is followed by its original path.
         counts["untracked" if code == "??" else "ignored" if code == "!!" else "tracked"] += 1
     return counts
 
 
-def _overlap(clock: Clock, cwd: str, target: str, ignored_only: bool) -> int:
-    """How many untracked (or only ignored) files on disk the target commit tracks, which git would overwrite."""
-    if _git(clock, cwd, "rev-parse", "--verify", "--quiet", f"{target}^{{tree}}") is None:
-        return 0  # Not a commit: git itself will refuse, or it is a path handled elsewhere.
+def overwritten(clock: Clock, cwd: str, target: str, ignored_only: bool) -> int:
+    """How many untracked (or only ignored) files on disk `target` tracks, which moving to it would overwrite."""
+    if run_git(clock, cwd, "rev-parse", "--verify", "--quiet", f"{target}^{{tree}}") is None:
+        return 0  # Not a commit: git itself refuses, or the word is a path handled elsewhere.
     args = ["ls-files", "--others", "--directory", "--full-name", "-z"]
     if ignored_only:
         args += ["--ignored", "--exclude-standard"]
-    elif _git(clock, cwd, "rev-parse", "--show-toplevel") is None:
-        return 0
-    others = _git(clock, cwd, *args)
-    tree = _git(clock, cwd, "ls-tree", "-r", "-z", "--name-only", "--full-tree", target)
+    others = run_git(clock, cwd, *args)
+    tree = run_git(clock, cwd, "ls-tree", "-r", "-z", "--name-only", "--full-tree", target)
     if others is None or tree is None:
         raise CannotTell
-    files = {entry for entry in others.split("\0") if entry and not entry.endswith("/")}
-    dirs = {entry.rstrip("/") for entry in others.split("\0") if entry.endswith("/")}
-    count = 0
-    for path in tree.split("\0"):
-        if not path:
-            continue
-        if path in files:
-            count += 1
-            continue
+    entries = [entry for entry in others.split("\0") if entry]
+    files = {entry for entry in entries if not entry.endswith("/")}
+    dirs = {entry.rstrip("/") for entry in entries if entry.endswith("/")}
+
+    def on_disk(path: str) -> bool:
         parts = path.split("/")
-        if any("/".join(parts[:n]) in dirs for n in range(1, len(parts))):
-            count += 1
-    return count
+        return path in files or any("/".join(parts[:n]) in dirs for n in range(1, len(parts)))
+
+    return sum(1 for path in tree.split("\0") if path and on_disk(path))
 
 
-def at_stake(risk: Risk, clock: Clock) -> Optional[str]:
-    """What this invocation would lose, as a short phrase; "" when nothing; None when it can't tell."""
-    if "unknown" in risk.checks or not os.path.isdir(risk.cwd):
-        return None
-    if _git(clock, risk.cwd, "rev-parse", "--is-inside-work-tree") is None:
-        return ""  # Not a repository: git itself will refuse.
+def describe(counts: dict[str, int], kinds: Sequence[str]) -> str:
+    labels = {"tracked": "changed tracked file", "untracked": "untracked file", "ignored": "ignored file"}
+    return ", ".join(
+        plural(counts[k], labels[k]) for k in ("tracked", "untracked", "ignored") if k in kinds and counts[k]
+    )
 
-    if risk.checks == ["stash"]:
-        stashes = _git(clock, risk.cwd, "stash", "list")
+
+def at_stake(risk: Risk, clock: Clock) -> Outcome:
+    """What running this invocation would lose."""
+    if risk.unknown_reason is not None or risk.cwd is None:
+        return Unknown(risk.unknown_reason or "craft couldn't work out which directory it runs in")
+    cwd = risk.cwd
+    if run_git(clock, cwd, "rev-parse", "--is-inside-work-tree") is None:
+        return Safe()  # Not a repository: git itself refuses.
+
+    if "stash" in risk.checks:
+        stashes = run_git(clock, cwd, "stash", "list")
         if stashes is None:
             raise CannotTell
         count = len(stashes.splitlines())
-        return _plural(count, "stash entry") if count else ""
+        return Loses(plural(count, "stash entry")) if count else Safe()
 
-    if risk.checks == ["worktree"]:
-        if not risk.paths:
-            return None
-        target = resolve_dir(risk.cwd, risk.paths[0])
-        if target == UNKNOWN:
-            return None
-        counts = _status_counts(clock, target, ["tracked", "untracked", "ignored"], [])
-        if not risk.force and (counts["tracked"] or counts["untracked"]):
-            return ""  # git refuses to remove a worktree with changes unless forced.
-        kinds = ["tracked", "untracked", "ignored"] if risk.force else ["ignored"]
-        return _describe(counts, kinds)
+    if "worktree" in risk.checks:
+        return _worktree_at_stake(risk, cwd, clock)
 
     checks = list(risk.checks)
     if "require-force" in checks:
-        value = (_git(clock, risk.cwd, "config", "--type=bool", "clean.requireForce") or "true").strip()
+        value = (run_git(clock, cwd, "config", "--type=bool", "clean.requireForce") or "true").strip()
         if value != "false":
-            return ""  # git refuses to clean without -f.
+            return Safe()  # git refuses to clean without -f.
         checks.remove("require-force")
 
-    phrases: List[str] = []
-    status_kinds = [k for k in checks if k in ("tracked", "untracked", "ignored")]
-    if status_kinds:
-        counts = _status_counts(clock, risk.cwd, status_kinds, risk.paths)
-        described = _describe(counts, status_kinds)
+    phrases: list[str] = []
+    kinds = [kind for kind in checks if kind in ("tracked", "untracked", "ignored")]
+    if kinds:
+        described = describe(status_counts(clock, cwd, kinds, risk.paths), kinds)
         if described:
             phrases.append(described)
     for kind in ("overlap-all", "overlap-ignored"):
         if kind in checks and risk.target:
-            count = _overlap(clock, risk.cwd, risk.target, ignored_only=(kind == "overlap-ignored"))
+            count = overwritten(clock, cwd, risk.target, ignored_only=(kind == "overlap-ignored"))
             if count:
                 noun = "ignored file" if kind == "overlap-ignored" else "untracked or ignored file"
-                phrases.append(f"{_plural(count, noun)} that {risk.target} would overwrite")
-    return ", ".join(phrases)
+                phrases.append(f"{plural(count, noun)} that {risk.target} would overwrite")
+    return Loses(", ".join(phrases)) if phrases else Safe()
 
 
-def _describe(counts: Dict[str, int], kinds: Sequence[str]) -> str:
-    labels = {"tracked": "changed tracked file", "untracked": "untracked file", "ignored": "ignored file"}
-    return ", ".join(_plural(counts[k], labels[k]) for k in ("tracked", "untracked", "ignored") if k in kinds and counts[k])
+def _worktree_at_stake(risk: Risk, cwd: str, clock: Clock) -> Outcome:
+    target = resolve_dir(cwd, risk.paths[0]) if risk.paths else None
+    if target is None:
+        return Unknown("craft couldn't find that worktree")
+    counts = status_counts(clock, target, ["tracked", "untracked", "ignored"], [])
+    if not risk.force and (counts["tracked"] or counts["untracked"]):
+        return Safe()  # git refuses to remove a worktree with changes unless forced.
+    described = describe(counts, ["tracked", "untracked", "ignored"] if risk.force else ["ignored"])
+    return Loses(f"{described} in {target}") if described else Safe()
 
 
-def decide(command: str, cwd: str) -> Decision:
+# ---------------------------------------------------------------------------------------------------------------------
+# Deciding
+
+
+def decide(command: str, cwd: str | None) -> str | None:
+    """The reason to ask, or None to let the command through."""
     clock = Clock(GIT_TOTAL_SECONDS)
-    reasons = []
+    reasons: list[str] = []
     for risk in classify(command, cwd):
         try:
-            lost = at_stake(risk, clock)
+            outcome = at_stake(risk, clock)
         except CannotTell:
-            lost = None
-            risk.why_unknown = risk.why_unknown or "its git checks didn't finish in time"
-        if lost == "":
-            continue
-        where = "a directory craft couldn't resolve" if risk.cwd == UNKNOWN else risk.cwd
-        if lost is None:
-            why = risk.why_unknown or "craft couldn't check what is at stake"
-            reasons.append(f"{risk.summary}, and {why}")
-        else:
-            reasons.append(f"{risk.summary}: {lost} in {where} would be lost")
+            outcome = Unknown("its git checks didn't finish in time")
+        if isinstance(outcome, Unknown):
+            reasons.append(f"{risk.summary}, and {outcome.why}")
+        elif isinstance(outcome, Loses):
+            where = "" if "worktree" in risk.checks else f" in {risk.cwd}"
+            reasons.append(f"{risk.summary}: {outcome.what}{where} would be lost")
     if not reasons:
-        return Decision("allow", "")
-    return Decision(
-        "ask",
-        "craft: " + "; ".join(reasons) + ". Approve only if losing that is intended; otherwise commit or stash first.",
+        return None
+    return (
+        "craft: " + "; ".join(reasons) + ". Approve only if losing that is intended; otherwise commit or stash first."
     )
 
 
 def main() -> int:
-    raw = sys.stdin.read()
     try:
-        payload = json.loads(raw)
+        payload = json.loads(sys.stdin.read())
         command = payload["tool_input"]["command"]
         cwd = payload.get("cwd")
     except (ValueError, KeyError, TypeError, AttributeError):
@@ -778,22 +918,10 @@ def main() -> int:
         return 1
     if not isinstance(command, str) or not command.strip():
         return 0
-    if not isinstance(cwd, str) or not os.path.isabs(cwd):
-        cwd = UNKNOWN
-
-    decision = decide(command, cwd)
-    if decision.decision == "ask":
-        print(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PreToolUse",
-                        "permissionDecision": "ask",
-                        "permissionDecisionReason": decision.reason,
-                    }
-                }
-            )
-        )
+    reason = decide(command, cwd if isinstance(cwd, str) and os.path.isabs(cwd) else None)
+    if reason is not None:
+        decision = {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason}
+        print(json.dumps({"hookSpecificOutput": decision}))
     return 0
 
 
