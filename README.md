@@ -32,12 +32,15 @@ the way and Claude Code's usual permissions apply.
 | `git worktree remove` | `--force`: the worktree has any changes; without it, the worktree has ignored files (git deletes those) |
 | `git merge`/`rebase`/`cherry-pick`/`revert`/`am --abort`, `git read-tree -u --reset`, `git checkout-index -f` | tracked files have uncommitted changes |
 | `git stash drop`/`clear`, `git update-ref -d refs/stash`, `git reflog delete stash@{n}`, `git reflog expire --all` or `... refs/stash` | the repo has stash entries |
+| `git merge`, `git pull`, `git rebase`, `git cherry-pick`, `git reset --keep` | the incoming commit tracks files that are ignored on disk (for `pull`, as of the last fetch) |
+| `git sparse-checkout set`/`reapply`/`init` | the repo has ignored files (sparse checkout deletes those in directories it removes) |
+| a git command run through `xargs`, `parallel` or `find -exec` | always, since its paths come from another command's output |
 | `git submodule foreach '<cmd>'`, `git submodule update`/`deinit --force` | `<cmd>` is risky, or always for `--force` (submodules aren't inspected) |
 
 It reads the command the way bash would for this purpose: `&&`, `;`, `||`, pipes, newlines and line continuations,
 subshells, `$(...)` and backticks, `if`/`while` blocks, `!`, redirections, `cd`, `git -C <dir>`, git's global
-options, abbreviated long options (`--har`), `VAR=value` prefixes, wrappers such as `sudo -u`, `env -C`, `nice -n`
-and `timeout`, here-strings and heredocs fed to a shell, `echo '...' | sh`, and `sh -c` / `bash -lc` / `eval` strings. Text inside arguments and heredoc bodies is not a command, so
+options, abbreviated long options (`--har`), `VAR=value` prefixes, wrappers such as `sudo -u`, `env -C`, `nice -n`,
+`timeout` and `flock`, here-strings and heredocs fed to a shell, `echo '...' | sh`, and `sh -c` / `bash -lc` / `eval` strings. Text inside arguments and heredoc bodies is not a command, so
 `git commit -m "never run git reset --hard"` passes. Commands inside `$(...)` and backticks are, even inside quotes.
 
 It also checks what the commit being moved to would overwrite: `git reset --hard <commit>`, `git checkout -f` and

@@ -268,6 +268,11 @@ class ParsingTheShell(GuardCase):
         self.assert_passes(self.dirty, *data)
         self.assert_passes(self.stashed, *data)
 
+    def test_braces_group_only_as_standalone_words(self) -> None:
+        self.assertIn("stash@{0}", guard.tokenize("git stash drop stash@{0}"))
+        self.assertIn("HEAD@{1}", guard.tokenize("git reset --hard HEAD@{1}"))
+        self.assert_asks(self.dirty, "{ git reset --hard; }", "git reset --hard HEAD@{0}")
+
     def test_unbalanced_quotes_still_parse(self) -> None:
         self.assert_asks(self.dirty, "git reset --hard; echo 'oops", "git reset --hard;;echo 'x")
         self.assertNotIn("", guard.tokenize("git reset --hard;;echo 'x"))
@@ -287,6 +292,52 @@ class ParsingTheShell(GuardCase):
         reason = self.reason("git clean -f; git checkout -- tracked.txt", self.dirty)
         self.assertIn("git clean deletes files git doesn't track: 1 untracked file", reason)
         self.assertIn("; git checkout <paths> overwrites", reason)
+
+
+class ArgumentsFromElsewhere(GuardCase):
+    def test_xargs_and_find_exec_ask(self) -> None:
+        self.assert_asks(
+            self.dirty,
+            "git diff --name-only | xargs git checkout --",
+            "git ls-files -m | xargs git checkout --",
+            "git ls-files -m | xargs git restore",
+            "git ls-files -m | xargs -n 1 git rm -f",
+            "find . -name tracked.txt -exec git checkout {} \\;",
+            "find . -name '*.txt' -exec git restore {} +",
+            "ls | parallel git checkout --",
+            "flock /tmp/craft.lock git reset --hard",
+        )
+
+    def test_read_only_git_under_xargs_passes(self) -> None:
+        self.assert_passes(self.dirty, "git ls-files | xargs git log -1 --", "find . -name '*.txt' -exec git diff {} +")
+
+
+class IncomingCommits(GuardCase):
+    def setUp(self) -> None:
+        super().setUp()
+        repo = self.clean
+        git(repo, "switch", "-q", "-c", "other")
+        (repo / ".env").write_text("FROM_OTHER=1\n")
+        git(repo, "add", "-f", ".env")
+        git(repo, "commit", "-qm", "other tracks .env")
+        git(repo, "switch", "-q", "main")
+        self.repo = repo
+
+    def test_merge_rebase_pull_and_cherry_pick_check_ignored_files(self) -> None:
+        commands = [
+            "git merge other", "git merge --no-edit -m msg other", "git rebase other", "git cherry-pick other",
+            "git pull . other", "git reset --keep other",
+        ]  # fmt: skip
+        self.assert_passes(self.repo, *commands)
+        (self.repo / ".env").write_text("PRECIOUS=1\n")
+        self.assert_asks(self.repo, *commands)
+        self.assert_passes(self.repo, "git rebase --continue", "git merge --quit")
+
+    def test_sparse_checkout_with_ignored_files(self) -> None:
+        self.assert_passes(self.clean, "git sparse-checkout set sub")
+        (self.clean / ".env").write_text("SECRET=1\n")
+        self.assert_asks(self.clean, "git sparse-checkout set sub", "git sparse-checkout reapply")
+        self.assert_passes(self.clean, "git sparse-checkout list")
 
 
 class EarlierCommands(GuardCase):

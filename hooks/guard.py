@@ -38,7 +38,7 @@ MAX_DEPTH = 4
 SEPARATORS = frozenset({";", "&&", "||", "|", "&", "|&", ";;", "\n"})
 OPENERS = frozenset({"(", "{", "`"})
 CLOSERS = frozenset({")", "}"})
-OPERATOR_CHARS = frozenset(";&|(){}")
+OPERATOR_CHARS = frozenset(";&|()")  # `{` and `}` group commands only as standalone words.
 # Words that can stand where a command name goes without being one.
 KEYWORDS = frozenset({"!", "if", "then", "elif", "else", "do", "while", "until", "fi", "done"})
 SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "mksh"})
@@ -51,6 +51,7 @@ class Wrapper:
     takes_value: frozenset[str] = frozenset()  # Options whose value is the next word.
     changes_dir: frozenset[str] = frozenset()  # Options among those that set the working directory.
     positionals: int = 0  # Words consumed before the command, such as timeout's DURATION.
+    feeds_args: bool = False  # Appends arguments read from elsewhere (xargs, parallel), so paths can't be known.
 
 
 WRAPPERS: dict[str, Wrapper] = {
@@ -72,8 +73,11 @@ WRAPPERS: dict[str, Wrapper] = {
     "stdbuf": Wrapper(frozenset({"-i", "-o", "-e"})),
     "watch": Wrapper(frozenset({"-n", "-d", "--interval"})),
     "xargs": Wrapper(
-        frozenset({"-I", "-n", "-L", "-P", "-s", "-d", "-E", "-a", "--max-args", "--max-procs", "--delimiter"})
+        frozenset({"-I", "-n", "-L", "-P", "-s", "-d", "-E", "-a", "--max-args", "--max-procs", "--delimiter"}),
+        feeds_args=True,
     ),
+    "parallel": Wrapper(frozenset({"-j", "--jobs", "-S", "--sshlogin", "--joblog", "-a"}), feeds_args=True),
+    "flock": Wrapper(frozenset({"-w", "--timeout", "-E", "--conflict-exit-code"}), positionals=1),
     "caffeinate": Wrapper(frozenset({"-t", "-w"})),
 }
 
@@ -105,6 +109,11 @@ SUBCOMMAND_VALUE_OPTIONS: dict[str, frozenset[str]] = {
     "stash": frozenset({"-m", "--message", "--pathspec-from-file"}),
     "worktree": frozenset({"--reason"}),
     "update-ref": frozenset({"-m"}),
+    "merge": frozenset({"-m", "-F", "--file", "-s", "--strategy", "-X", "--strategy-option", "--into-name"}),
+    "pull": frozenset({"-s", "--strategy", "-X", "--strategy-option", "--depth", "-j", "--jobs", "-o"}),
+    "rebase": frozenset({"--onto", "-s", "--strategy", "-X", "--strategy-option", "-x", "--exec"}),
+    "cherry-pick": frozenset({"-m", "--mainline", "-s", "--strategy", "-X", "--strategy-option"}),
+    "sparse-checkout": frozenset(),
 }
 GLOB = re.compile(r"[*?\[]")
 HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_][\w.-]*)\2")
@@ -330,8 +339,10 @@ def toplevel(cwd: str) -> str | None:
 # Classifying: shell level
 
 
-def strip_prefix(argv: list[str], cwd: str | None) -> tuple[list[str], str | None]:
-    """Drops shell keywords, VAR=value assignments and wrappers, keeping what they run and where they run it."""
+def strip_prefix(argv: list[str], cwd: str | None) -> tuple[list[str], str | None, bool]:
+    """Drops shell keywords, VAR=value assignments and wrappers, keeping what they run, where they run it, and whether
+    a wrapper appends arguments the guard can't see (xargs)."""
+    fed = False
     i = 0
     while i < len(argv):
         word = argv[i]
@@ -339,6 +350,7 @@ def strip_prefix(argv: list[str], cwd: str | None) -> tuple[list[str], str | Non
         if word in KEYWORDS or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", word):
             i += 1
         elif wrapper is not None:
+            fed = fed or wrapper.feeds_args
             i += 1
             while i < len(argv) and argv[i].startswith("-") and argv[i] != "--":
                 option = argv[i]
@@ -353,7 +365,7 @@ def strip_prefix(argv: list[str], cwd: str | None) -> tuple[list[str], str | Non
             i += wrapper.positionals
         else:
             break
-    return argv[i:], cwd
+    return argv[i:], cwd, fed
 
 
 def shell_command_string(argv: list[str]) -> str | None:
@@ -401,7 +413,7 @@ def _classify_segment(
     segment: Segment, here: str | None, changed: bool, echoed: str | None, depth: int
 ) -> tuple[str | None, bool, str | None, list[Risk]]:
     """Classifies one simple command. Returns the new (directory, changed, echoed text, risks)."""
-    argv, where = strip_prefix(segment.argv, here)
+    argv, where, fed = strip_prefix(segment.argv, here)
     risks = [risk for word in argv for inner in substitutions(word) for risk in classify(inner, where, depth + 1)]
     if not argv:
         return here, changed, None, risks
@@ -427,12 +439,33 @@ def _classify_segment(
     if name == "eval":
         risks += after_earlier(classify(" ".join(argv[1:]), where, depth + 1))
         return here, True, None, risks
+    if name == "find":
+        executed = find_exec_command(argv)
+        if executed:
+            # Each found path is appended to the command, like xargs: its arguments can't be known in advance.
+            _, _, _, found = _classify_segment(Segment(["xargs", *executed]), where, changed, None, depth)
+            risks += found
+        return here, True, None, risks
     if name == "git":
-        risk, mutates = classify_git(argv[1:], where, segment.argv, depth)
+        risk, mutates = classify_git(argv[1:], where, segment.argv, depth, fed)
         if risk is not None:
             risks += after_earlier([risk])
         return here, changed or mutates or segment.redirected, None, risks
     return here, changed or segment.redirected or name not in READ_ONLY, prints, risks
+
+
+def find_exec_command(argv: list[str]) -> list[str]:
+    """The command `find -exec ... ;` (or -execdir, -ok, -okdir) runs, without the `{}` placeholders."""
+    for i, word in enumerate(argv):
+        if word in ("-exec", "-execdir", "-ok", "-okdir"):
+            command: list[str] = []
+            for part in argv[i + 1 :]:
+                if part in (";", "\\;", "+"):
+                    break
+                if part != "{}":
+                    command.append(part)
+            return command
+    return []
 
 
 def _after_changes(risk: Risk) -> Risk:
@@ -502,7 +535,9 @@ class Invocation:
         return self.cwd is not None and os.path.exists(os.path.join(self.cwd, word))
 
 
-def classify_git(args: list[str], cwd: str | None, raw: list[str], depth: int) -> tuple[Risk | None, bool]:
+def classify_git(
+    args: list[str], cwd: str | None, raw: list[str], depth: int, fed: bool = False
+) -> tuple[Risk | None, bool]:
     """(the risk this git invocation carries, whether it may change the repository)."""
     here = cwd
     opaque = any(word.startswith(("GIT_DIR=", "GIT_WORK_TREE=")) for word in raw)
@@ -535,6 +570,11 @@ def classify_git(args: list[str], cwd: str | None, raw: list[str], depth: int) -
     invocation = Invocation.build(sub, rest, here, config)
     classifier = CLASSIFIERS.get(sub)
     risk = classifier(invocation) if classifier else None
+    if fed and classifier is not None:
+        # xargs or find appends more arguments, such as paths, that the guard can't see.
+        why = "its arguments come from another command's output"
+        risk = risk or Risk(f"git {sub} with arguments from xargs or find may discard work", here)
+        risk.unknown_reason = risk.unknown_reason or why
     if risk is not None and risk.unknown_reason is None:
         if opaque:
             risk.unknown_reason = "the repository is set by --git-dir, --work-tree or GIT_DIR"
@@ -568,6 +608,10 @@ def _reset(inv: Invocation) -> Risk | None:
         return inv.risk(summary, checks, inv.after, target=target)
     if inv.has("--merge"):
         return inv.risk("git reset --merge can discard staged changes", ["tracked"], inv.after)
+    if inv.has("--keep") and target:
+        return inv.risk(
+            f"git reset --keep overwrites ignored files that {target} tracks", ["overlap-ignored"], target=target
+        )
     return None
 
 
@@ -662,6 +706,41 @@ def _abort(inv: Invocation) -> Risk | None:
     return None
 
 
+def _merge_like(inv: Invocation) -> Risk | None:
+    """merge, pull, rebase and cherry-pick bring in another commit's files, overwriting ignored files it tracks."""
+    aborted = _abort(inv)
+    if aborted is not None or inv.has("--continue", "--skip", "--quit", "--edit-todo", "--show-current-patch"):
+        return aborted
+    words = inv.operands
+    target: str | None
+    if inv.sub == "pull":
+        target = _pull_target(words)
+    elif inv.sub == "rebase":
+        target = words[0] if words else "@{upstream}"
+    else:
+        target = words[0] if words else None
+    if target is None:
+        return None
+    return inv.risk(f"git {inv.sub} overwrites ignored files that {target} tracks", ["overlap-ignored"], target=target)
+
+
+def _pull_target(words: list[str]) -> str:
+    """The commit `git pull [remote [branch]]` merges, as last fetched: the incoming commits aren't known before the
+    fetch, so this compares against the remote-tracking ref."""
+    if len(words) < 2:
+        return "@{upstream}"
+    remote, branch = words[0], words[1]
+    return branch if remote == "." else f"{remote}/{branch}"
+
+
+def _sparse_checkout(inv: Invocation) -> Risk | None:
+    if inv.operands[:1] in (["set"], ["reapply"], ["init"]):
+        return inv.risk(
+            f"git sparse-checkout {inv.operands[0]} deletes ignored files in directories it removes", ["ignored"]
+        )
+    return None
+
+
 def _read_tree(inv: Invocation) -> Risk | None:
     if inv.has("-u") and inv.has("--reset"):
         return inv.risk("git read-tree -u --reset overwrites the working tree", ["tracked"])
@@ -725,9 +804,11 @@ CLASSIFIERS: dict[str, Callable[[Invocation], Risk | None]] = {
     "clean": _clean,
     "rm": _rm,
     "mv": _mv,
-    "merge": _abort,
-    "rebase": _abort,
-    "cherry-pick": _abort,
+    "merge": _merge_like,
+    "pull": _merge_like,
+    "rebase": _merge_like,
+    "cherry-pick": _merge_like,
+    "sparse-checkout": _sparse_checkout,
     "revert": _abort,
     "am": _abort,
     "read-tree": _read_tree,

@@ -13,6 +13,8 @@ a determined or adversarial command. Known limits:
   because `git reflog` recovers them.
 - Inside submodules it doesn't check what would be lost: a forced submodule command always asks, and a dirty
   submodule counts as a changed tracked file in its parent.
+- `git pull` is checked against the last fetched state of the remote branch, since the incoming commits aren't known
+  until the fetch runs.
 - The shell parsing is an approximation of bash. Where it can't tell where a command acts, or whether an earlier
   command in the same line changed the repository, it asks.
 - If `python3` is missing, the payload can't be read, or the hook is killed, Claude Code runs the command anyway.

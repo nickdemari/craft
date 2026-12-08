@@ -2,7 +2,7 @@
 
 ## 0.2.0
 
-The guard is rewritten in Python after three rounds of adversarial review found bypasses and false positives.
+The guard is rewritten in Python after four rounds of adversarial review found bypasses and false positives.
 
 - **Guard asks instead of blocking.** It returns a `PreToolUse` "ask" decision with what would be lost, so an
   intended `reset --hard` is one approval away rather than a dead end.
@@ -12,6 +12,9 @@ The guard is rewritten in Python after three rounds of adversarial review found 
   triggers it, and a `#` inside a word is not a comment.
 - **Checks what the target commit would overwrite:** untracked and ignored files a `reset --hard <commit>` or forced
   checkout would replace, and ignored files (a local `.env`) that even a plain `git checkout <branch>` replaces.
+- **Incoming commits:** merge, pull, rebase, cherry-pick and `reset --keep` ask when the incoming commit tracks a file
+  that is ignored on disk; pull compares against the last fetch.
+- **Arguments from elsewhere:** git commands run through `xargs`, `parallel` or `find -exec` always ask.
 - **Earlier commands count:** if anything before the git command in the same line may change the repository
   (`git add -A && git reset --hard`), it asks rather than trusting the state on disk.
 - **When in doubt, it asks:** unresolvable directories (`cd -`, `$VAR` paths), `--git-dir`, and git checks that
@@ -22,7 +25,7 @@ The guard is rewritten in Python after three rounds of adversarial review found 
   `submodule foreach`, and deleting stash entries through `update-ref` or `reflog delete` / `expire`.
 - **Precise checks:** it looks only at the paths a command touches, checks ignored files for `clean -x` / `-X`, and
   checks stash entries only for stash deletion. It no longer blocks `git stash drop` when there are no stashes.
-- **Tests and CI:** 42 tests over real repositories, isolated from your git config, checked by mutation testing; run
+- **Tests and CI:** 48 tests over real repositories, isolated from your git config, checked by mutation testing; run
   on Linux and macOS with Python 3.9 and 3.13, with ruff and `mypy --strict`. Actions are pinned to commit SHAs.
 - **Session note:** a SessionStart hook tells Claude to load the `craft` skill, so the rules apply without relying on
   Claude to pick the skill up.
