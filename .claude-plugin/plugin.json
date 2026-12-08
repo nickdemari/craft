@@ -1,0 +1,10 @@
+{
+  "name": "craft",
+  "version": "0.1.0",
+  "description": "An engineering discipline for Claude Code: read before editing, trace every path, fix the whole class of bug, verify before calling it done. Plus atomic commits, a read-only scout, and a diff auditor.",
+  "author": {
+    "name": "Nick Demari"
+  },
+  "license": "MIT",
+  "keywords": ["discipline", "workflow", "commits", "review"]
+}

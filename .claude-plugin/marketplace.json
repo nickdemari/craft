@@ -1,0 +1,6 @@
+{
+  "name": "craft",
+  "owner": { "name": "Nick Demari" },
+  "description": "An engineering discipline for Claude Code.",
+  "plugins": [{ "name": "craft", "source": "./" }]
+}
