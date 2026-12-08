@@ -15,7 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # ubuntu-24.04: newer images ship no Python 3.9 build, and 3.9 is the oldest version the guard supports.
+        os: [ubuntu-24.04, macos-latest]
         python: ['3.9', '3.13']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
