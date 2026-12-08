@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1
+
+- **No prompts on everyday sequences.** After earlier git commands in the same line (`git checkout main && git pull`,
+  `git add -A && git commit -m x && git switch other`), the ignored-file check still runs exactly instead of asking
+  every time. Git commands can't create ignored files; anything else earlier in the line (a build, a redirect,
+  `git stash pop`) still makes the guard ask. If an earlier switch could change `.gitignore`, the check covers every
+  untracked file.
+- SECURITY.md lists every git command the guard runs.
+- CI runs the Linux tests on Ubuntu 24.04, which still has Python 3.9.
+
 ## 0.2.0
 
 The guard is rewritten in Python after four rounds of adversarial review found bypasses and false positives.

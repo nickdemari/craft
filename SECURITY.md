@@ -23,8 +23,9 @@ Use Claude Code's permission rules (`permissions.deny`) and sandboxing for enfor
 
 ## What the plugin does on your machine
 
-- The guard runs `git status`, `git stash list` and `git rev-parse` in the repository a command targets. It reads
-  nothing else and makes no network calls.
+- The guard runs only read-only git commands, in the repository a command targets: `git status`, `git stash list`,
+  `git rev-parse`, `git ls-files`, `git ls-tree` and `git config --type=bool clean.requireForce`. It makes no
+  network calls and writes nothing.
 - `/craft:smart-commit` calls the GitHub API through `gh` to check branch protection.
 - The session note hook prints a two-sentence file from the plugin.
 - The skills and agents are Markdown instructions.

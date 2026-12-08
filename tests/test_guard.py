@@ -333,6 +333,35 @@ class IncomingCommits(GuardCase):
         self.assert_asks(self.repo, *commands)
         self.assert_passes(self.repo, "git rebase --continue", "git merge --quit")
 
+    def test_everyday_sequences_still_check_ignored_files_exactly(self) -> None:
+        git(self.repo, "branch", "-q", "--set-upstream-to=other", "main")
+        sequences = [
+            "git checkout main && git pull",
+            "git stash && git pull && git stash pop",
+            "git add -A && git commit -m x && git switch other",
+            "git commit -am x && git rebase other",
+            "git fetch && git merge other",
+        ]
+        self.assert_passes(self.repo, *sequences)
+        (self.repo / ".env").write_text("PRECIOUS=1\n")
+        self.assert_asks(self.repo, *sequences[:4])
+
+    def test_a_switch_that_changes_gitignore_is_accounted_for(self) -> None:
+        # On `ignores`, u.txt becomes ignored, so the merge that follows would overwrite it without refusing.
+        git(self.repo, "switch", "-q", "-c", "ignores")
+        (self.repo / ".gitignore").write_text(".env\nu.txt\n")
+        git(self.repo, "commit", "-qam", "ignore u.txt")
+        git(self.repo, "switch", "-q", "other")
+        (self.repo / "u.txt").write_text("theirs\n")
+        git(self.repo, "add", "u.txt")
+        git(self.repo, "commit", "-qm", "other tracks u.txt")
+        git(self.repo, "switch", "-q", "main")
+        (self.repo / "u.txt").write_text("mine, untracked and not ignored on main\n")
+        self.assert_asks(self.repo, "git switch ignores && git merge other")
+
+    def test_after_anything_else_it_asks(self) -> None:
+        self.assert_asks(self.repo, "make && git merge other", "git stash pop && git merge other")
+
     def test_sparse_checkout_with_ignored_files(self) -> None:
         self.assert_passes(self.clean, "git sparse-checkout set sub")
         (self.clean / ".env").write_text("SECRET=1\n")

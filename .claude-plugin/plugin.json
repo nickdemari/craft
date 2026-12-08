@@ -1,6 +1,6 @@
 {
   "name": "craft",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "An engineering discipline for Claude Code: read before editing, trace every path, fix the whole class of bug, check the diff before calling it done. Plus atomic commits, a code scout, a diff auditor, and a guard that asks before git discards uncommitted work.",
   "author": {
     "name": "Nick Demari",

@@ -396,7 +396,7 @@ def classify(command: str, cwd: str | None, depth: int = 0) -> list[Risk]:
     risks: list[Risk] = []
     stack: list[str | None] = []
     here = cwd
-    changed = False  # Whether an earlier command in this line may have changed what is on disk.
+    changed = UNCHANGED  # What an earlier command in this line may have changed on disk.
     echoed: str | None = None  # What the previous command printed, for `echo '...' | sh`.
     for kind, segment in parse(tokenize(command)):
         if kind == "open":
@@ -409,10 +409,16 @@ def classify(command: str, cwd: str | None, depth: int = 0) -> list[Risk]:
     return risks
 
 
+# How much earlier commands in the same line may have changed, in increasing order. Git commands that change the
+# repository (add, commit, checkout, pull, ...) can't create ignored files, so ignored-file checks stay exact after
+# them; anything else (a build, a redirect, a script, `git stash pop` of an --all stash) may have changed any file.
+UNCHANGED, GIT_CHANGED, ANY_CHANGED = 0, 1, 2
+
+
 def _classify_segment(
-    segment: Segment, here: str | None, changed: bool, echoed: str | None, depth: int
-) -> tuple[str | None, bool, str | None, list[Risk]]:
-    """Classifies one simple command. Returns the new (directory, changed, echoed text, risks)."""
+    segment: Segment, here: str | None, changed: int, echoed: str | None, depth: int
+) -> tuple[str | None, int, str | None, list[Risk]]:
+    """Classifies one simple command. Returns the new (directory, what may have changed, echoed text, risks)."""
     argv, where, fed = strip_prefix(segment.argv, here)
     risks = [risk for word in argv for inner in substitutions(word) for risk in classify(inner, where, depth + 1)]
     if not argv:
@@ -421,7 +427,11 @@ def _classify_segment(
     prints = " ".join(argv[1:]) if name in ("echo", "printf") else None
 
     def after_earlier(found: list[Risk]) -> list[Risk]:
-        return [_after_changes(risk) for risk in found] if changed else found
+        if changed == ANY_CHANGED:
+            return [_after_changes(risk) for risk in found]
+        if changed == GIT_CHANGED:
+            return [_after_git_changes(risk) for risk in found]
+        return found
 
     if name in ("cd", "pushd", "chdir"):
         operands = [a for a in argv[1:] if a not in ("-L", "-P", "-e", "-@")]
@@ -435,23 +445,26 @@ def _classify_segment(
             sources.append(echoed)
         for source in sources:
             risks += after_earlier(classify(source, where, depth + 1))
-        return here, True, None, risks
+        return here, ANY_CHANGED, None, risks
     if name == "eval":
         risks += after_earlier(classify(" ".join(argv[1:]), where, depth + 1))
-        return here, True, None, risks
+        return here, ANY_CHANGED, None, risks
     if name == "find":
         executed = find_exec_command(argv)
         if executed:
             # Each found path is appended to the command, like xargs: its arguments can't be known in advance.
             _, _, _, found = _classify_segment(Segment(["xargs", *executed]), where, changed, None, depth)
             risks += found
-        return here, True, None, risks
+        return here, ANY_CHANGED, None, risks
     if name == "git":
         risk, mutates = classify_git(argv[1:], where, segment.argv, depth, fed)
         if risk is not None:
             risks += after_earlier([risk])
-        return here, changed or mutates or segment.redirected, None, risks
-    return here, changed or segment.redirected or name not in READ_ONLY, prints, risks
+        restores_files = "stash" in argv and ("pop" in argv or "apply" in argv)
+        level = ANY_CHANGED if segment.redirected or restores_files else GIT_CHANGED if mutates else UNCHANGED
+        return here, max(changed, level), None, risks
+    level = ANY_CHANGED if segment.redirected or name not in READ_ONLY else UNCHANGED
+    return here, max(changed, level), prints, risks
 
 
 def find_exec_command(argv: list[str]) -> list[str]:
@@ -466,6 +479,15 @@ def find_exec_command(argv: list[str]) -> list[str]:
                     command.append(part)
             return command
     return []
+
+
+def _after_git_changes(risk: Risk) -> Risk:
+    """After earlier git commands, an ignored-file check stays exact; widen it to every untracked file, since those
+    commands may change what .gitignore covers. Any other check can't be trusted."""
+    if risk.unknown_reason is None and risk.checks == ("overlap-ignored",):
+        risk.checks = ("overlap-all",)
+        return risk
+    return _after_changes(risk)
 
 
 def _after_changes(risk: Risk) -> Risk:
