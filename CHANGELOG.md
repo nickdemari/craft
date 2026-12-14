@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- **`/craft:stack`:** choose a stack one decision at a time, with a visual lesson for each, and save it as decision
+  records in a private or public GitHub repo of its own.
+- **`/craft:before-building`:** one visual page before a new feature or redesign, and nothing built until you answer.
+- A short reminder with each message, so Claude reaches for the right one.
+
 ## 1.0.0
 
 First stable release. The skill and agent names (`craft`, `smart-commit`, `craft:scout`, `craft:auditor`), the hook
