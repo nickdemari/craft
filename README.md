@@ -7,12 +7,31 @@ An engineering discipline for [Claude Code](https://code.claude.com), packaged a
 
 | Piece | Kind | What it does |
 |---|---|---|
+| `/craft:stack` | Skill | Helps you choose a stack and understand it, one decision at a time, and saves it as decision records in a GitHub repo of its own. Details below. |
+| `/craft:before-building` | Skill | Before a new feature or redesign, shows one page: a drawing of the result, why, what's in and out, and the choice that's yours. Nothing is built until you answer. |
+| Reminder | Hook | With each message you send, adds a short note telling Claude when to use the two skills above. |
 | `craft` | Skill | The working rules: read before editing, trace every server-side path, fix the whole class of bug, protect work that can't be recovered, verify where the change is seen, report plainly. Claude loads it when it edits code or fixes a bug. |
 | `/craft:smart-commit` | Skill (you run it) | Splits your changes into atomic commits in an order that builds. A file that mixes two changes can't be split (interactive staging isn't available to Claude); it asks you how to handle it. Follows the repo's commit convention, stages files by name, never uses `--no-verify`, and moves to a new branch if the current one is protected. |
 | `craft:scout` | Agent | A fast code locator on Haiku: files, signatures, callers and call paths. It uses the session's code-intelligence tools when there are any, and has no file-editing, shell or subagent tools. |
 | `craft:auditor` | Agent | Checks the diff against the task as you stated it: scope, correctness, missed instances of the same bug, leftovers, and what is untested. It has no file-editing tools; it has shell access to read the diff and run your checks, and is instructed not to change anything. |
 | Session note | Hook | At session start, adds two sentences telling Claude to load the `craft` skill before it edits, fixes or calls a task done, so the rules don't depend on Claude choosing to load them. |
 | Guard | Hook | Before Claude runs a shell command, blocks any git command that would actually lose work. Details below. |
+
+## Choosing a stack
+
+Say what you're building, or ask what the stack should be. Craft then:
+
+1. **Draws the map:** the layers your project needs, and the five to eight choices that are expensive to undo. It makes
+   the small ones for you and lists them.
+2. **Teaches one choice at a time,** on a page: a real moment in your project, each option going through it, its pick, what
+   you give up, and what would change the pick. Claims are checked against current docs, with links. You choose, or ask.
+3. **Saves each choice** as a decision record (ADR), in a folder beside your project.
+4. **Gives the stack its own GitHub repo** when the last choice is made. It asks private or public every time and creates
+   nothing until you answer. Before anything goes public, you see what will be published.
+
+Your app gets a link to the stack. Choices that belong to one app stay with that app, so another app can use the same
+stack. Craft finds your stacks again by the `craft-stack` topic it puts on them. It needs the GitHub CLI (`gh`), signed in,
+for the repo; without it the records stay in the folder.
 
 ## The guard
 

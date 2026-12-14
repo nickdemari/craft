@@ -27,7 +27,10 @@ Use Claude Code's permission rules (`permissions.deny`) and sandboxing for enfor
   `git rev-parse`, `git ls-files`, `git ls-tree` and `git config --type=bool clean.requireForce`. It makes no
   network calls and writes nothing.
 - `/craft:smart-commit` calls the GitHub API through `gh` to check branch protection.
-- The session note hook prints a two-sentence file from the plugin.
+- `/craft:stack` uses `gh` to look for your repos with the `craft-stack` topic, and to create a repo under your account. It
+  asks private or public first, and shows what will be published before a public one. It writes records in a folder beside
+  your project and reads public documentation on the web.
+- The session note and reminder hooks each print a short file from the plugin.
 - The skills and agents are Markdown instructions.
 
 ## Reporting a problem
