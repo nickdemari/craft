@@ -30,7 +30,12 @@ Use Claude Code's permission rules (`permissions.deny`) and sandboxing for enfor
 - `/craft:stack` uses `gh` to look for your repos with the `craft-stack` topic, and to create a repo under your account. It
   asks private or public first, and shows what will be published before a public one. It writes records in a folder beside
   your project and reads public documentation on the web.
-- The session note and reminder hooks each print a short file from the plugin.
+- The session note hook prints a short file from the plugin, then lists the project's decision records and includes the
+  practices for its tools. It reads local files in the project and in `~/.craft/practices`, makes no network
+  calls and writes nothing. The reminder hook prints a short file from the plugin.
+- `/craft:practices` uses `gh` to find or create your practices repo (it says it will be private and asks first), and
+  `git` to pull, commit and push lessons you've approved. `/craft:decide` and `/craft:adopt` write records into the
+  app's `docs/decisions/` folder and commit nothing; `/craft:decide` reads public documentation on the web.
 - The skills and agents are Markdown instructions.
 
 ## Reporting a problem

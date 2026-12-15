@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0
+
+- **Decisions and practices.** Each session now starts by listing the project's decision records and the practices
+  files for the tools it uses, read from local files only.
+- **`/craft:decide`:** one hard-to-undo choice in an existing app, taught on one page and saved as a decision record
+  in the app's own format.
+- **`/craft:adopt`:** decision records for the choices an existing app has already made, from what its code and notes
+  show.
+- **`/craft:practices`:** one repo of your own with a file per tool, how to check work on it and its traps. Lessons are
+  added only with your yes.
+- The `craft` skill asks Claude to work to the practices, to stop and ask before going against a recorded decision, and
+  to offer what it learns.
+- The plugin's listing describes the guard as blocking, as it has since 1.0.
+
 ## 1.1.0
 
 - **`/craft:stack`:** choose a stack one decision at a time, with a visual lesson for each, and save it as decision
