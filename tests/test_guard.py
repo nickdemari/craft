@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import Any
@@ -459,7 +460,8 @@ class Worktrees(GuardCase):
 
     def test_without_force_ignored_files_are_still_deleted(self) -> None:
         (self.wt / ".env").write_text("SECRET=1\n")
-        self.assertIn(f"1 ignored file in {self.wt}", self.reason(f"git worktree remove {self.wt}", self.clean))
+        reason = self.reason(f"git worktree remove {self.wt}", self.clean)
+        self.assertIn(f"1 ignored file in {os.path.realpath(self.wt)}", reason)
 
 
 class CleanRequireForce(GuardCase):
@@ -540,6 +542,348 @@ class FailingSafe(GuardCase):
 
     def test_a_nul_in_a_path_blocks_instead_of_crashing(self) -> None:
         self.assert_blocks(self.dirty, "git checkout -- a\x00b")
+
+
+class ReviewFindings(GuardCase):
+    """Each case was found losing work, or blocking for nothing, in an adversarial review of 1.2."""
+
+    def test_paths_made_at_run_time_count_as_any_path(self) -> None:
+        commands = [
+            "git checkout -- $(git diff --name-only)", 'git checkout -- "$(git diff --name-only)"',
+            "git checkout $(git diff --name-only)", "git checkout HEAD -- $(git diff --name-only HEAD)",
+            "git restore $(git ls-files -m)", "git rm -f $(git ls-files -m)", 'f=tracked.txt; git checkout -- "$f"',
+            'git checkout -- "$(git rev-parse --show-toplevel)/tracked.txt"', 'git restore -- "$PWD/tracked.txt"',
+            "git checkout -- {tracked,other}.txt", "git checkout -- `git diff --name-only`",
+        ]  # fmt: skip
+        self.assert_blocks(self.dirty, *commands)
+        self.assert_passes(self.clean, *commands)
+        self.assert_blocks(self.untracked, "git clean -f -- $(git ls-files --others --exclude-standard)")
+        self.assert_passes(self.dirty, "git stash drop stash@{0}", "git reset --hard HEAD@{0} -- other.txt")
+
+    def test_a_comment_with_an_apostrophe_hides_nothing(self) -> None:
+        self.assert_blocks(
+            self.dirty,
+            '# it\'s the wrong edit\ngit checkout -- "tracked.txt"',
+            "# don't keep this\ngit restore 'tracked.txt'",
+            "# don't keep this\nbash -c 'git reset --hard'",
+        )
+
+    def test_a_comment_runs_to_the_end_of_the_line(self) -> None:
+        self.assert_passes(self.dirty, "git status # && git reset --hard", "echo hi # it's fine; git reset --hard")
+        self.assert_blocks(self.dirty, "git status # note\ngit reset --hard")
+
+    def test_a_hash_that_is_not_a_comment_hides_nothing(self) -> None:
+        not_comments = [
+            "echo $#", "echo ${#x}", "echo ${x#pre}", "echo a#b", 'echo "#"', "echo '#'", "echo $'#'", "echo \\#",
+            "echo x#", "cd .#; true",
+        ]  # fmt: skip
+        self.assert_blocks(self.dirty, *[f"{command}; git reset --hard" for command in not_comments])
+        self.assert_blocks(self.dirty, "cat <<'A#B'\ntext\nA#B\ngit reset --hard")
+
+    def test_skip_discards_the_current_commit_like_abort(self) -> None:
+        commands = ["git rebase --skip", "git cherry-pick --skip", "git am --skip", "git revert --skip"]
+        self.assert_blocks(self.dirty, *commands)
+        self.assert_passes(self.clean, *commands)
+
+    def test_substitutions_in_assignments_are_commands(self) -> None:
+        self.assert_blocks(self.dirty, 'x="$(git reset --hard)"', "x=`git reset --hard`", "x=$(git reset --hard)")
+
+    def test_single_quotes_make_substitutions_text(self) -> None:
+        self.assert_passes(
+            self.dirty,
+            "git commit -am 'docs: explain why `git reset --hard` is blocked'",
+            "echo '$(git reset --hard)'",
+            "grep -rn '`git reset --hard`' .",
+            "echo $'git reset --hard'",
+        )
+        self.assert_passes(self.stashed, "echo 'Never run `git stash drop` here'")
+        self.assert_blocks(self.dirty, 'echo "$(git reset --hard)"', 'echo "`git reset --hard`"')
+
+    def test_more_ways_to_reach_a_shell(self) -> None:
+        self.assert_blocks(
+            self.dirty,
+            "cat <<'EOF' | bash\ngit reset --hard\nEOF", "env bash <<'EOF'\ngit reset --hard\nEOF",
+            "X=1 bash <<'EOF'\ngit reset --hard\nEOF", "command bash <<'EOF'\ngit reset --hard\nEOF",
+            "printf 'git reset --hard\\n' | sh", "echo -e 'git reset --hard\\n' | sh",
+            "find . -name tracked.txt -exec sh -c 'git checkout -- \"$1\"' _ {} \\;",
+            "git ls-files -m | xargs sh -c 'git checkout -- \"$@\"' _", "env -S 'git reset --hard'",
+            "bash -c $'git reset --hard'", "cat <(git reset --hard)", "tee >(git reset --hard) </dev/null",
+            "yes | git restore -p", "git diff | git apply -R", "git apply --reverse x.patch",
+        )  # fmt: skip
+
+    def test_another_commits_paths_check_what_they_overwrite(self) -> None:
+        repo = self.clean
+        git(repo, "switch", "-q", "-c", "other")
+        (repo / "u.txt").write_text("theirs\n")
+        (repo / ".env").write_text("THEIRS=1\n")
+        git(repo, "add", "-f", "u.txt", ".env")
+        git(repo, "commit", "-qm", "other tracks u.txt and .env")
+        git(repo, "switch", "-q", "main")
+        commands = [
+            "git checkout other -- .env", "git checkout other -- .", "git restore --source=other -- .",
+            "git restore -s other .env", "git checkout other u.txt",
+        ]  # fmt: skip
+        self.assert_passes(repo, *commands)
+        (repo / ".env").write_text("SECRET=1\n")
+        (repo / "u.txt").write_text("mine\n")
+        self.assert_blocks(repo, *commands)
+
+    def test_the_previous_branch_is_checked_too(self) -> None:
+        repo = self.clean
+        git(repo, "switch", "-q", "-c", "other")
+        (repo / ".env").write_text("THEIRS=1\n")
+        git(repo, "add", "-f", ".env")
+        git(repo, "commit", "-qm", "other tracks .env")
+        git(repo, "switch", "-q", "main")
+        (repo / ".env").write_text("SECRET=1\n")
+        self.assert_blocks(repo, "git checkout -", "git switch -", "git checkout @{-1}")
+
+    def test_where_a_cd_leaves_the_shell(self) -> None:
+        self.assert_blocks(self.clean, f"{{ cd {self.dirty}; }}; git reset --hard")
+        self.assert_blocks(self.dirty, f"cd {self.clean} | cat; git reset --hard")
+        self.assert_blocks(self.dirty, f"test -d /does/not/exist && cd {self.clean}; git reset --hard")
+        self.assert_passes(self.dirty, f"cd {self.clean} && git reset --hard", f"cd {self.clean}; git reset --hard")
+        self.assert_passes(self.clean, f"test -d {self.clean} || cd {self.dirty} && git status")
+
+    def test_an_internal_error_blocks(self) -> None:
+        nested = "find . " + "-exec find . " * 1000 + "-print \\; ; git reset --hard"
+        self.assert_blocks(self.dirty, nested)
+
+    def test_a_huge_command_is_quick(self) -> None:
+        started = time.monotonic()
+        self.assert_blocks(self.dirty, "echo '" + "a" * 300_000 + "'; git reset --hard")
+        big_heredoc = "cat > big.txt <<'EOF'\n" + "github\n" * 60_000 + "EOF"
+        self.assert_passes(self.dirty, "echo '" + "a" * 300_000 + "'", big_heredoc)
+        self.assertLess(time.monotonic() - started, 10)
+
+    def test_clean_counts_only_what_it_would_delete(self) -> None:
+        repo = self.clean
+        (repo / "loose").mkdir()
+        (repo / "loose" / "x.txt").write_text("x\n")
+        self.assert_passes(repo, "git clean -f")
+        self.assert_blocks(repo, "git clean -fd")
+        (repo / "docs").mkdir()
+        (repo / "docs" / "a.txt").write_text("a\n")
+        git(repo, "add", "docs/a.txt")
+        git(repo, "commit", "-qm", "docs")
+        self.assert_passes(repo / "docs", "git clean -fd")
+        self.assert_passes(repo, "git clean -fd docs/", "git clean -fd -- docs")
+        self.assert_blocks(repo, "git clean -fd loose", "git clean -fd .")
+
+    def test_without_a_cwd_an_absolute_git_c_still_resolves(self) -> None:
+        payload = {"tool_input": {"command": f"git -C {self.clean} reset --hard"}}
+        self.assertEqual(run_hook_payload(payload)[:2], (0, None))
+        payload = {"tool_input": {"command": f"git -C {self.dirty} reset --hard"}}
+        self.assertIsNotNone(run_hook_payload(payload)[1])
+
+    def test_everyday_rails_commands_pass_on_a_dirty_tree(self) -> None:
+        self.assert_passes(
+            self.dirty,
+            "bin/rails db:migrate", "bin/rails db:migrate RAILS_ENV=test", "bin/rails generate model Comment body:text",
+            "bundle install", "bin/rails test", "bin/dev", "git stash && git pull && git stash pop",
+            "git add -A && git commit -m 'add post'", "git checkout -b feature/comments", "git pull --rebase",
+            "rm -rf tmp/cache && bin/rails test", "bin/rails db:migrate && git status",
+        )  # fmt: skip
+
+
+class SecondReview(GuardCase):
+    """Found losing work, or blocking for nothing, in a second adversarial review."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        git(self.clean, "switch", "-q", "-c", "other")
+        (self.clean / ".env").write_text("THEIRS=1\n")
+        git(self.clean, "add", "-f", ".env")
+        git(self.clean, "commit", "-qm", "other tracks .env")
+        git(self.clean, "switch", "-q", "main")
+
+    def test_redirects_into_a_file_descriptor_are_not_arguments(self) -> None:
+        self.assert_blocks(
+            self.untracked, "git clean -fd 2>&1", "git clean -fdx >/dev/null 2>&1", "git clean -fd 2>&1 | tail -5",
+            "git clean -fd 1>&2",
+        )  # fmt: skip
+        (self.clean / ".env").write_text("SECRET=1\n")
+        self.assert_blocks(self.clean, "git checkout - 2>&1", "git switch - 2>&1")
+
+    def test_substitutions_in_unquoted_heredocs_run(self) -> None:
+        self.assert_blocks(
+            self.dirty, "cat > NOTES.md <<EOF\nRun `git reset --hard` to start over.\nEOF",
+            "git commit --allow-empty -F - <<EOF\ndocs: explain `git reset --hard`\nEOF",
+            'echo "$(cat <<EOF\n- blocks $(git checkout -- .)\nEOF\n)"',
+        )  # fmt: skip
+        self.assert_passes(self.dirty, "cat > NOTES.md <<'EOF'\nRun `git reset --hard` to start over.\nEOF")
+
+    def test_quotes_nest_inside_substitutions(self) -> None:
+        self.assert_blocks(
+            self.dirty, 'echo "$(echo "issue #12")"; git reset --hard',
+            'git log -1 --format="$(echo "%h # %s")"; git checkout -- .',
+        )  # fmt: skip
+
+    def test_a_cd_that_may_not_run(self) -> None:
+        clean = self.untracked  # Nothing a reset would lose there.
+        self.assert_blocks(
+            self.dirty, f"[ -d /nope ] && {{ cd {clean}; }}; git reset --hard",
+            f"[ -d /nope ] && cd {clean};(git reset --hard)", f"test -d /nope && cd {clean} || git checkout -- .",
+            f"true || cd {clean} && git reset --hard", f"echo | cd {clean}; git reset --hard",
+        )  # fmt: skip
+        self.assert_passes(self.dirty, f"test -d {clean} && cd {clean} && git reset --hard")
+        self.assert_passes(self.untracked, f"cd {self.dirty} & git reset --hard")
+
+    def test_heredoc_markers_in_quotes_or_comments(self) -> None:
+        self.assert_blocks(
+            self.dirty, 'echo "use cat <<EOF here"\ngit reset --hard', "# heredoc: cat <<EOF\ngit checkout -- .",
+            "# clean up \\\ngit reset --hard",
+        )  # fmt: skip
+
+    def test_odd_spellings(self) -> None:
+        self.assert_blocks(
+            self.dirty, 'bash -euo pipefail -c "git reset --hard"', "echo $(pwd)#; git reset --hard",
+            "echo `echo a #b`; git reset --hard", "env -S'git reset --hard'",
+            'echo "git reset --hard" | tee /dev/null | sh', "g\\it reset --hard", "gi''t reset --hard",
+            "git -c core.worktree=/elsewhere reset --hard",
+        )  # fmt: skip
+        self.assert_blocks(self.untracked, "git clean -fd -enode_modules")
+
+    def test_double_force_cleans_nested_repositories(self) -> None:
+        nested = self.clean / "vendor"
+        nested.mkdir()
+        git(nested, "init", "-q")
+        (nested / "a.txt").write_text("a\n")
+        self.assert_passes(self.clean, "git clean -fd")
+        self.assert_blocks(self.clean, "git clean -ffd", "git clean -f -f -d")
+
+    def test_many_heredoc_markers_are_quick(self) -> None:
+        started = time.monotonic()
+        self.assert_blocks(self.dirty, 'git reset --hard; echo "' + "<<A " * 30_000 + '"')
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_worktrees(self) -> None:
+        held = self.tmp / "held"
+        git(self.clean, "worktree", "add", "-q", "--detach", str(held))
+        (held / "work.txt").write_text("w\n")
+        git(held, "add", "work.txt")
+        git(held, "commit", "-qm", "only here")
+        self.assert_blocks(self.clean, f"git worktree remove {held}")
+        (self.clean / "app").mkdir()
+        (self.clean / "app" / "x.txt").write_text("x\n")
+        app = self.tmp / "wts" / "app"
+        git(self.clean, "worktree", "add", "-q", "-b", "app-work", str(app))
+        (app / "wip.txt").write_text("wip\n")
+        self.assert_blocks(self.clean, "git worktree remove --force app")
+        named = self.tmp / "agent-a1"
+        git(self.clean, "worktree", "add", "-q", "-b", "agent", str(named))
+        self.assert_passes(self.clean, "git worktree remove agent-a1")
+
+    def test_setup_commands_first_do_not_count(self) -> None:
+        self.assert_passes(
+            self.clean, "set -euo pipefail; git pull", "export FOO=1 && git pull",
+            "mkdir -p docs && git checkout other",
+            "set -e\ngit checkout other\ngit pull",
+        )  # fmt: skip
+
+    def test_paths_from_a_commit_check_only_those_paths(self) -> None:
+        (self.clean / ".env").write_text("SECRET=1\n")
+        self.assert_passes(self.clean, "git checkout other -- other.txt", "git restore --source=other other.txt")
+        self.assert_blocks(self.clean, "git checkout other -- .env", "git restore --source=other .env")
+
+
+class ThirdLook(GuardCase):
+    def test_git_variables_set_earlier_count(self) -> None:
+        other = self.dirty / ".git"
+        self.assert_blocks(
+            self.clean, f"export GIT_DIR={other}; git reset --hard", f"declare -x GIT_DIR={other}; git reset --hard",
+            f"GIT_DIR={other}; git reset --hard",
+        )  # fmt: skip
+        self.assert_passes(self.clean, "export FOO=1; git reset --hard")
+
+    def test_a_long_pipeline_after_a_heredoc_is_quick(self) -> None:
+        started = time.monotonic()
+        self.assert_blocks(self.dirty, "cat <<A " + "| x " * 20_000 + "\nbody\nA\ngit reset --hard")
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_wildcard_paths_from_a_commit(self) -> None:
+        repo = self.clean
+        git(repo, "switch", "-q", "-c", "other")
+        (repo / "app.env").write_text("THEIRS=1\n")
+        git(repo, "add", "-f", "app.env")
+        git(repo, "commit", "-qm", "other tracks app.env")
+        git(repo, "switch", "-q", "main")
+        (repo / ".gitignore").write_text(".env\n*.env\n")
+        (repo / "app.env").write_text("SECRET=1\n")
+        self.assert_blocks(repo, "git checkout other -- '*.env'", "git restore --source=other -- '*.env'")
+
+    def test_a_group_in_a_pipeline_keeps_its_cd(self) -> None:
+        clean = self.untracked
+        self.assert_blocks(
+            self.dirty, f"{{ cd {clean} && git status --short; }} 2>&1 | tail -5; git reset --hard",
+            f"{{ cd {clean}; }} | cat\ngit checkout -- .", f"{{ cd {clean}; }} & git reset --hard",
+            f"true | {{ cd {clean}; }}; git reset --hard",
+        )  # fmt: skip
+
+    def test_more_odd_spellings(self) -> None:
+        self.assert_blocks(
+            self.dirty, 'a="$(echo "Don\'t")"; git checkout -- .; b="$(echo "won\'t")"',
+            "n=2; echo $((1<<n))\ngit reset --hard", "echo 'echo hi\\ngit checkout -- .' | sh",
+            f"env GIT_DIR={self.dirty}/.git GIT_WORK_TREE={self.dirty} bash -c 'git reset --hard'",
+            'cat <<< "$(git checkout -- .)"', 'echo x > "$(git checkout -- . ; echo out.txt)"',
+            "git re\\\nset --hard", "cat<(git checkout -- .)", "<<'EOF' bash\ngit reset --hard\nEOF",
+        )  # fmt: skip
+        self.assert_blocks(self.untracked, "git clean -fdxe .cache")
+
+    def test_cherry_pick_signoff_still_checks_the_commit(self) -> None:
+        repo = self.clean
+        git(repo, "switch", "-q", "-c", "other")
+        (repo / "build.log").write_text("theirs\n")
+        git(repo, "add", "-f", "build.log")
+        git(repo, "commit", "-qm", "other tracks build.log")
+        git(repo, "switch", "-q", "main")
+        (repo / ".gitignore").write_text(".env\nbuild.log\n")
+        (repo / "build.log").write_text("mine\n")
+        self.assert_blocks(repo, "git cherry-pick -s other")
+
+    def test_only_variables_that_move_the_repository_count(self) -> None:
+        self.assert_passes(
+            self.clean, "export GIT_PAGER=cat; git reset --hard", "export GIT_TERMINAL_PROMPT=0 && git pull"
+        )
+
+    def test_escaped_substitutions_are_text(self) -> None:
+        self.assert_passes(
+            self.dirty, 'echo "Run \\$(git checkout -- .) to discard"', "cat <<\\EOF\ngit reset --hard\nEOF"
+        )
+
+    def test_a_long_env_split_string_is_quick(self) -> None:
+        started = time.monotonic()
+        self.assert_blocks(self.dirty, "env " + "-S" * 30_000 + " git reset --hard")
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_a_path_with_an_f_is_not_a_second_force(self) -> None:
+        nested = self.clean / "frontend"
+        nested.mkdir()
+        git(nested, "init", "-q")
+        (nested / "a.txt").write_text("a\n")
+        self.assert_passes(self.clean, "git clean -fd frontend/")
+
+
+class ReasonsNameTheCause(GuardCase):
+    def test_a_missing_git_says_so(self) -> None:
+        env = {**os.environ, "PATH": str(self.tmp / "no-bin")}
+        payload = {"tool_input": {"command": "git reset --hard"}, "cwd": str(self.clean)}
+        reason = run_hook_payload(payload, env)[1] or ""
+        self.assertIn("couldn't run git", reason)
+        self.assertNotIn("in time", reason)
+
+    def test_slow_lookups_share_the_budget(self) -> None:
+        shim = self.tmp / "slow-bin"
+        shim.mkdir()
+        (shim / "git").write_text("#!/bin/sh\nsleep 20\n")
+        (shim / "git").chmod(0o755)
+        env = {**os.environ, "PATH": f"{shim}:{os.environ['PATH']}"}
+        command = " ; ".join(['cd "$(git rev-parse --show-toplevel)" && git reset --hard'] * 6)
+        started = time.monotonic()
+        code, reason, _ = run_hook_payload({"tool_input": {"command": command}, "cwd": str(self.clean)}, env)
+        self.assertLess(time.monotonic() - started, 12)
+        self.assertEqual(code, 0)
+        self.assertIsNotNone(reason)
 
 
 class Matching(unittest.TestCase):
