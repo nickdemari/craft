@@ -5,8 +5,6 @@ description: Working discipline for changing code, config or infrastructure. Use
 
 # Craft
 
-Get it right once rather than iterate through mistakes. Speed comes from not redoing work.
-
 ## Before you change anything
 
 - **Read before you edit.** Never change code you have not read: the function, its callers, and what it calls.
@@ -23,8 +21,6 @@ Before deploying or editing anything server-side, trace every path:
 2. What the client actually sends, after serialization.
 3. What the server returns, on success and on every error branch.
 
-A rule that matches the docs but not the data fails in production.
-
 ## Fixing bugs
 
 - **Fix the class, not the instance.** When one call site is wrong, search the codebase for the same pattern and fix
@@ -34,8 +30,6 @@ A rule that matches the docs but not the data fails in production.
 - **If the symptom persists, the fix was wrong.** Investigate further; do not re-explain the previous fix.
 
 ## Decisions and practices
-
-The session note lists the project's decision records, and includes the practices for its tools.
 
 - **Work to the practices.** When you work with a tool, follow its practices from the session note. Run its checks
   with the versions the project pins. When you write code with a library, check the docs for the version in the lockfile.
@@ -49,10 +43,11 @@ The session note lists the project's decision records, and includes the practice
 
 - Uncommitted edits, untracked files and stash entries exist nowhere else. Before any command that would discard them
   (`git reset --hard`, `git checkout`/`git restore` of paths, `git clean -f`, `git switch --discard-changes`,
-  `git stash drop`), commit or `git stash push -u` first, or ask. The plugin's guard blocks one of these when it
+  `git stash drop`), run `git stash push -u` first or ask; commit only if the user asked. A stash doesn't keep ignored
+  files, so ask before a command that deletes them (`git clean -x`). The plugin's guard blocks one of these when it
   would lose something; tell the user what is at stake and do not try to route around it. Editing, copying or
   rewriting the files by hand to get the same result is routing around it. The guard can't see into scripts or
-  aliases, so committing or stashing first is the real protection.
+  aliases, so stashing first is the real protection.
 - Never hand-edit a generated file (`db/schema.rb`, `structure.sql`, lockfiles, generated code) to stand in for the
   command that produces it. Run that command, or, if you can't, tell the user which command to run.
 - Look at the target before deleting or overwriting it.
@@ -62,7 +57,7 @@ The session note lists the project's decision records, and includes the practice
 - Check the change where its audience sees it: a UI change in a real browser, a crawler's view with an HTTP client,
   an API change against the running service.
 - Run the tests and the analyzers that cover what changed. Report failures with their output.
-- Before saying a task is done, or before committing a change across several files, have the `craft:auditor` agent
+- Before saying a task is done, or before committing a change to more than two files, have the `craft:auditor` agent
   check the diff against the task as the user stated it.
 
 ## Reporting

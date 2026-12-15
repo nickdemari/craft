@@ -1,7 +1,7 @@
 {
   "name": "craft",
   "owner": { "name": "Nick Demari", "url": "https://demarily.dev" },
-  "description": "An engineering discipline for Claude Code.",
+  "description": "Decision records, per-tool practices and careful changes for Claude Code.",
   "plugins": [
     {
       "name": "craft",

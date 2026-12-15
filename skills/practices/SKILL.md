@@ -4,7 +4,9 @@ description: Keep the user's practices repo, one Markdown file per tool (flutter
 ---
 
 The practices repo holds what's true of a tool in every project, not one app's details. Its local copy lives at
-`~/.craft/practices`, and the session note lists the files that matter for the current project.
+`~/.craft/practices`. The session note includes the
+file for each tool the project uses, by these names: `flutter.md`, `dart.md`, `node.md`, `astro.md`, `next.md`,
+`firebase.md`, `supabase.md`, `go.md`, `rust.md`, `python.md`, `unreal.md`. Files under other names aren't loaded.
 
 ## A practices file
 
@@ -46,9 +48,10 @@ only the lines they approve.
 
 ## Save a lesson
 
-1. `git -C ~/.craft/practices pull --ff-only`, so you edit the newest copy.
-2. Show the one line and the file it goes in. On yes, add it under `## Traps` (or `## How to check`), creating the file
+1. If the repo has a remote, `git -C ~/.craft/practices pull --ff-only`, so you edit the newest copy.
+2. Show the one line and the file it goes in, and say it will be committed and pushed. On yes, add it under `## Traps` (or `## How to check`), creating the file
    from the shape above if needed.
-3. Commit it as `<tool>: <the lesson in a few words>`. If the repo has a remote, `git pull --rebase`, then `git push`.
+3. `git -C ~/.craft/practices commit` it as `<tool>: <the lesson in a few words>`. If the repo has a remote,
+   `git -C ~/.craft/practices pull --rebase`, then `git -C ~/.craft/practices push`.
 
 Never write to the repo without a yes.

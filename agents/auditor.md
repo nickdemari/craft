@@ -1,6 +1,6 @@
 ---
 name: auditor
-description: Audits the current diff against the task as the user stated it, before a task is called done or a multi-file change is committed. Give it the task in the user's own words. It has no file-editing tools. It has shell access and is instructed to use it only to read the diff and run checks.
+description: Audits the current diff against the task as the user stated it, before a task is called done or a multi-file change is committed. Give it the task in the user's own words.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -19,7 +19,7 @@ project's own test, lint and type-check commands.
 
 ## Steps
 
-1. Read the whole diff, staged and unstaged. Read each changed file in full, and the callers of anything whose
+1. Read the whole diff, staged and unstaged, and the untracked files `git status` lists. Read each changed file in full, and the callers of anything whose
    behaviour changed.
 2. Check, in order:
    - **Scope:** does the diff do everything the task asked, and nothing it didn't?

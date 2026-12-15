@@ -21,11 +21,12 @@ wrong or missing. Write nothing until they answer.
 
 ## 3. Write the records
 
-In the app's `docs/decisions/` folder, one file per confirmed choice, numbered after any records already there.
+In the app's records folder (`docs/decisions/` unless it already uses `docs/adr/` or `doc/adr/`), one file per confirmed
+choice, numbered after any records already there.
 
-- Copy the header shape of the newest record in the folder. If there are none, use the record format in
-  `craft:stack` (load it with the Skill tool).
-- Status: Accepted. Date: today, with "recorded; chosen earlier" when the commit that introduced it shows when.
+- Copy the header shape of the newest record in the folder. If there are none, load `craft:stack` with the Skill
+  tool and use only its record format; the reason, or "Not recorded", goes in Decision.
+- Status: Accepted. Date: today. If the commit that introduced it shows when it was chosen, say so in Context.
 - Context and Decision: only what the evidence shows, with file paths.
 - Why: only what a note, commit message or the user states. Otherwise write "Not recorded."
 - Leave out options that were never written down. Don't invent the alternatives that were considered.
