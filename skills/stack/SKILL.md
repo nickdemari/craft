@@ -9,7 +9,8 @@ them choose, and save each choice as a decision record. Don't write any of the a
 ## 1. Start
 
 - If you don't know what they're building, who uses it and where, ask. One message, three questions at most.
-- If the project already has code on a chosen stack, say this is for new stacks and stop.
+- If the project already has code on a chosen stack, this is for new stacks: use `craft:decide` for a new choice in it, or
+  `craft:adopt` to record the choices it has made.
 - Look for a lesson already under way: a folder beside the project named `*-stack-draft`. If there is one, its README says
   which choices are made. Carry on from the next one.
 - Look for a stack they already have: `gh repo list --topic craft-stack --limit 50 --json name,description,visibility,url`.

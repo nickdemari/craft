@@ -33,6 +33,18 @@ A rule that matches the docs but not the data fails in production.
   Consolidate it to one place.
 - **If the symptom persists, the fix was wrong.** Investigate further; do not re-explain the previous fix.
 
+## Decisions and practices
+
+The session note lists the project's decision records, and includes the practices for its tools.
+
+- **Work to the practices.** When you work with a tool, follow its practices from the session note. Run its checks
+  with the versions the project pins. When you write code with a library, check the docs for the version in the lockfile.
+- **Keep to the decisions.** Before a change that may go against a recorded decision (a new dependency, service or
+  pattern in the area it covers), read the record. If the change conflicts with it, stop and ask: reopen the decision
+  (`craft:decide` writes a new record that supersedes it), or find another way. Never work around a decision quietly.
+- **Offer what you learn.** When you find a bug's real cause and it would catch any project on that tool, offer one
+  line for that tool's practices file (`craft:practices`). Nothing is written without a yes.
+
 ## Work that can't be recovered
 
 - Uncommitted edits, untracked files and stash entries exist nowhere else. Before any command that would discard them
