@@ -50,8 +50,11 @@ The session note lists the project's decision records, and includes the practice
 - Uncommitted edits, untracked files and stash entries exist nowhere else. Before any command that would discard them
   (`git reset --hard`, `git checkout`/`git restore` of paths, `git clean -f`, `git switch --discard-changes`,
   `git stash drop`), commit or `git stash push -u` first, or ask. The plugin's guard blocks one of these when it
-  would lose something; tell the user what is at stake and do not try to route around it. The guard can't see into scripts or aliases, so committing or
-  stashing first is the real protection.
+  would lose something; tell the user what is at stake and do not try to route around it. Editing, copying or
+  rewriting the files by hand to get the same result is routing around it. The guard can't see into scripts or
+  aliases, so committing or stashing first is the real protection.
+- Never hand-edit a generated file (`db/schema.rb`, `structure.sql`, lockfiles, generated code) to stand in for the
+  command that produces it. Run that command, or, if you can't, tell the user which command to run.
 - Look at the target before deleting or overwriting it.
 
 ## Verifying

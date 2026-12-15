@@ -1,6 +1,6 @@
 {
   "name": "craft",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Decision records and per-tool best practices for Claude Code, plus an engineering discipline: stack lessons saved as ADRs, a one-page plan before building, working rules, atomic commits, a code scout, a diff auditor, and a guard that blocks git commands that would lose uncommitted work.",
   "author": {
     "name": "Nick Demari",

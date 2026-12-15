@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1
+
+- The reminder Claude gets with each message says it comes from the Craft plugin, and no longer asks Claude not to
+  mention it. That request read like a hidden instruction, and Claude could take the plugin for an attack.
+- When a command is blocked or can't run, Claude says so instead of getting the same result by editing files by hand,
+  and it never hand-edits generated files such as `db/schema.rb` or lockfiles to stand in for the command that makes
+  them. In a test on a Rails app, Claude rewrote `db/schema.rb` and wrote a migration by hand instead of running Rails.
+
 ## 1.2.0
 
 - **Decisions and practices.** Each session now starts by listing the project's decision records and the practices
