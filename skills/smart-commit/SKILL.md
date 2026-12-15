@@ -8,7 +8,8 @@ Commit the current staged and unstaged changes as small, meaningful, atomic comm
 
 ## 1. Read the changes
 
-`git status`, then `git diff` (and `git diff --staged` if anything is staged). Read every changed file's diff. If there
+`git status`, then `git diff` (and `git diff --staged` if anything is staged). Read every changed file's diff, and every
+untracked file. If there
 is nothing to commit, say so and stop.
 
 ## 2. Don't commit to a protected branch
@@ -26,8 +27,9 @@ is nothing to commit, say so and stop.
    - Judge each call by its exit code and output, not by whether something printed. The branch is protected if either
      says so. A 404 because the branch isn't on GitHub yet means unprotected. Any other failure: say you couldn't
      check protection and ask before committing to the current branch.
-4. If the branch is protected, create a branch named from the changes, `{type}/{short-kebab-description}`, switch to it
-   with `git switch -c`, and say: "`{branch}` is protected, so I'm committing to `{new-branch}`."
+4. If the branch is protected or is the repo's default branch, create a branch named from the changes,
+   `{type}/{short-kebab-description}`, switch to it with `git switch -c`, and say: "I'm committing to `{new-branch}`,
+   not `{branch}`."
 
 ## 3. Group
 
@@ -41,7 +43,7 @@ whether to commit it whole with one group or leave it for the user to split.
 ## 4. Audit a multi-file change
 
 If the changes span more than two files and the `craft:auditor` agent hasn't reviewed them in this session, run it on
-them now with the task as the user stated it. Report its findings, and ask before committing if it found any.
+them now with the task as the user stated it. If you don't know what the change is for, ask first. Report its findings, and ask before committing if it found any.
 
 ## 5. Order
 

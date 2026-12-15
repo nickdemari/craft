@@ -1,6 +1,6 @@
 ---
 name: stack
-description: Choose and learn a software stack one decision at a time, and save it as decision records (ADRs) in a GitHub repo of its own. Use when the user is starting a new app, game, site or service, asks what stack, framework, database or hosting to use, or wants to plan an architecture or write ADRs for a stack. Also use when they answer a lesson this skill showed. Not for adding a feature to an app whose stack is already chosen.
+description: Choose and learn a software stack one decision at a time, and save it as decision records (ADRs) in a GitHub repo of its own. Use when the user is starting a new app, game, site or service, asks what stack, framework, database or hosting a new project should use, or wants to plan its architecture. Also use when they answer a lesson this skill showed. Not for adding a feature to an app whose stack is already chosen.
 ---
 
 Help the user pick a stack and understand it well enough to explain it to someone else. Teach one big choice at a time, let
@@ -30,9 +30,10 @@ same ones. Sort the choices:
 ## 3. Teach one choice
 
 Make the page at the end of this file, and publish it as an artifact. Use one artifact for the whole stack and update it
-for each lesson, so the link stays the same. Where artifacts aren't available, write `lesson.html` in the draft folder from
-step 4, with a doctype, `<meta charset="utf-8">`, a viewport tag and no body margin, and open it for them if you can. Add
-it to that folder's `.git/info/exclude`: it talks about their project, so it never goes in the repo.
+for each lesson, so the link stays the same. Where artifacts aren't available, create the draft folder from step 4 (with
+`git init`), write `lesson.html` there with a doctype, `<meta charset="utf-8">`, a viewport tag and no body margin, and
+open it for them if you can. Add it to that folder's `.git/info/exclude`: it talks about their project, so it never goes
+in the repo.
 
 Keep the layout and style sheet. Replace every word and the map. The page has:
 
@@ -61,11 +62,10 @@ there. One lesson per message.
 
 ## 4. Save the choice
 
-When they choose, write the record and go straight to the next lesson. If they ask something instead, answer it; that is
-the point. If they pick something other than your pick, record theirs. Write down a reason only if they gave one.
+When they choose, write the record and go straight to the next lesson. If they ask something instead, answer it. If they pick something other than your pick, record theirs. Write down a reason only if they gave one.
 
 Records live in a folder beside the project, never inside it: `../<short-name>-stack-draft/`. Run `git init` there the first
-time, and commit each record as it's made. Nothing goes to GitHub yet.
+time, and commit each record there as it's made: these commits are the draft's, not the app's. Nothing goes to GitHub yet.
 
 `decisions/0003-data-in-postgres.md`:
 

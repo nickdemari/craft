@@ -1,44 +1,57 @@
 # Security
 
-## What the guard is for
+## What the guard doesn't catch
 
-The guard catches the common ways a coding agent throws away work by mistake. It is not a sandbox and does not stop
-a determined or adversarial command. Known limits:
+The guard stops common mistakes. It isn't a sandbox and won't stop a determined command. It doesn't see:
 
-- Git aliases (`git config alias.x 'reset --hard'`, then `git x`) are not expanded.
-- Commands built at run time (`g=git; $g reset --hard`), scripts, Makefiles and package scripts are not inspected.
-- Commands inside Makefiles, package.json scripts, git hooks or other files are not inspected.
-- Non-git deletion (`rm -rf`, `find -delete`) is out of scope.
-- Commits that only the reflog still holds (`git branch -D`, `git reset --hard <older commit>`) are out of scope,
-  because `git reflog` recovers them.
-- Inside submodules it doesn't check what would be lost: a forced submodule command is always blocked, and a dirty
-  submodule counts as a changed tracked file in its parent.
-- `git pull` is checked against the last fetched state of the remote branch, since the incoming commits aren't known
-  until the fetch runs.
-- The shell parsing is an approximation of bash. Where it can't tell where a command acts, or whether an earlier
-  command in the same line changed the repository, it blocks.
-- If `python3` is missing, the payload can't be read, or the hook is killed, Claude Code runs the command anyway.
+- git aliases (`git config alias.x 'reset --hard'`, then `git x`), or commands built at run time (`g=git; $g ...`,
+  `eval $(...)`);
+- scripts, Makefiles, package scripts and git hooks;
+- deletion without git (`rm -rf`, `find -delete`);
+- commands run by tools other than Bash;
+- what a fetch earlier in the same line brings in: `git fetch && git reset --hard origin/main` and `git pull` are
+  checked against the remote branch as last fetched;
+- commits only the reflog still holds (`git branch -D`, `git reset --hard <older commit>`), which `git reflog`
+  recovers;
+- inside submodules: a forced submodule command always blocks, and a dirty submodule counts as a change in its parent.
 
-Use Claude Code's permission rules (`permissions.deny`) and sandboxing for enforcement.
+It blocks some commands that would lose nothing:
+
+- during a conflict, `--abort`, `--ours` or `--theirs` when the only changes are conflict markers;
+- `git merge` or `git cherry-pick` of a commit that tracks a file ignored here, even if the merge doesn't touch it;
+- `git stash -u && git checkout <branch>` in one line, since it checks the files before the stash (run the stash on its
+  own first);
+- `git stash drop` of an entry a branch still holds, and `git checkout <name>` where the name is both a branch and a
+  folder;
+- `git worktree remove` when the worktree only has ignored files such as `node_modules`;
+- a git command sent to another machine (`ssh host git ...`), which it checks against this one;
+- a quoted heredoc on a line that also names a shell (`bash -n x && cat > f <<'EOF'`), whose body it reads as commands.
+
+If `python3` is missing, the hook input can't be read, or the hook is killed, Claude Code runs the command anyway. Use
+Claude Code's permission rules and sandboxing for enforcement.
 
 ## What the plugin does on your machine
 
-- The guard runs only read-only git commands, in the repository a command targets: `git status`, `git stash list`,
-  `git rev-parse`, `git ls-files`, `git ls-tree` and `git config --type=bool clean.requireForce`. It makes no
-  network calls and writes nothing.
-- `/craft:smart-commit` calls the GitHub API through `gh` to check branch protection.
-- `/craft:stack` uses `gh` to look for your repos with the `craft-stack` topic, and to create a repo under your account. It
-  asks private or public first, and shows what will be published before a public one. It writes records in a folder beside
-  your project and reads public documentation on the web.
-- The session note hook prints a short file from the plugin, then lists the project's decision records and includes the
-  practices for its tools. It reads local files in the project and in `~/.craft/practices`, makes no network
-  calls and writes nothing. The reminder hook prints a short file from the plugin.
-- `/craft:practices` uses `gh` to find or create your practices repo (it says it will be private and asks first), and
-  `git` to pull, commit and push lessons you've approved. `/craft:decide` and `/craft:adopt` write records into the
-  app's `docs/decisions/` folder and commit nothing; `/craft:decide` reads public documentation on the web.
-- The skills and agents are Markdown instructions.
+- The guard runs read-only git commands in the repository a command targets: `git status`, `git stash list`,
+  `git rev-parse`, `git ls-files`, `git ls-tree`, `git clean -n`, `git worktree list`, `git symbolic-ref`,
+  `git for-each-ref` and `git config --type=bool clean.requireForce`. It makes no network calls and writes nothing. It
+  doesn't pass on `-c` settings from the command it checks.
+- The session note reads files in the project and in `~/.craft/practices` (or `$CRAFT_PRACTICES_DIR`). It follows a
+  practices file that is a symlink, and skips a record that is one. It makes no network calls and writes nothing.
+- `/craft:stack`, `/craft:decide` and `/craft:before-building` publish their pages to your claude.ai account, private
+  unless you share them, or write a local HTML file where they can't. `/craft:stack` and `/craft:decide` read public
+  documentation.
+- `/craft:stack` uses `gh` to find your `craft-stack` repos and, after you choose private or public, create one. It
+  runs `git init` and commits in a folder beside the project, and adds a "Stack" section to the app's `CLAUDE.md` or
+  `AGENTS.md`.
+- `/craft:decide` and `/craft:adopt` write records in the app's records folder and commit nothing.
+- `/craft:practices` uses `gh` and `git` to find or create your practices repo, and to commit and push lessons you
+  approve.
+- `/craft:smart-commit` checks branch protection through `gh`, may create and switch to a new branch, commits, and pushes
+  or opens a pull request only if you say yes.
+- `craft:auditor` runs the project's own tests and checks, which run the project's code.
 
 ## Reporting a problem
 
-For a guard bypass that matters to your workflow, open an issue with the command and what you expected. For anything
-you'd rather not post publicly, use GitHub's private vulnerability reporting on this repository.
+Open an issue with the command and what you expected. For anything you'd rather not post publicly, use the contact
+page at [demarily.dev/contact](https://demarily.dev/contact/).

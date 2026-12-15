@@ -61,3 +61,9 @@ jobs:
             sed -n '2,/^---$/p' "$f" | grep -q '^description: '
             echo "ok $f"
           done
+      - name: The version matches the changelog, and the hooks' files exist
+        run: |
+          set -eu
+          version=$(python3 -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
+          head -5 CHANGELOG.md | grep -qx "## $version"
+          for f in $(grep -o 'hooks/[A-Za-z_.-]*' hooks/hooks.json); do test -f "$f"; echo "ok $f"; done

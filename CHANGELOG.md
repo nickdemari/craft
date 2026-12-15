@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.3.0
+
+Guard:
+
+- Blocks most of the commands the adversarial reviews found it missing, from paths built at run time
+  (`git checkout -- $(git diff --name-only)`) to `2>&1`, heredocs and comments. Each is a test in
+  `tests/test_guard.py`.
+- Stops blocking commands that lose nothing, such as `$(...)` in single quotes and `set -e` before git.
+- Blocks instead of letting the command through when the guard hits an error or a command is too long to check.
+- Says to stash, not commit, to keep work.
+
+Other:
+
+- Craft's note prints from its own hook, so a slow scan can't lose it.
+- The scan stays under Claude Code's 10,000-character limit for hook output, reads bytes so it works on any text, takes
+  titles only from `# ` headings outside front matter and code, drops control and invisible characters, marks where
+  practices start and end, skips vendored folders and worktrees, and finds `docs/adr/`, `doc/adr/` and deeper records.
+- To keep work, Claude stashes or asks; it commits only if the user asked.
+- The reminder sends a hard choice in an existing app to `/craft:decide` before `/craft:before-building`.
+- `/craft:before-building`'s sample page is a booking example with no made-up numbers, and no longer tells Claude to
+  leave out that numbers are missing.
+- `/craft:smart-commit` branches off the default branch, and it and the auditor read untracked files.
+- `craft:scout`'s description says it has no built-in editing tools, which is what `disallowedTools` removes.
+
 ## 1.2.1
 
 - The reminder Claude gets with each message says it comes from the Craft plugin, and no longer asks Claude not to
