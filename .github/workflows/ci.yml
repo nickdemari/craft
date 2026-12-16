@@ -23,7 +23,7 @@ jobs:
         run: |
           set -eu
           out=$(sed '1,/^---$/d' skills/using-craft/SKILL.md)
-          printf '%s\n' "$out" | head -1 | grep -q '^$\|^Craft'
+          printf '%s\n' "$out" | grep -m1 . | grep -q '^Craft'
           ! printf '%s\n' "$out" | grep -q '^name: '
 
   manifest:
@@ -52,7 +52,7 @@ jobs:
           set -eu
           version=$(python3 -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
           head -5 CHANGELOG.md | grep -qx "## $version"
-          for f in $(grep -o '\(hooks\|skills\)/[A-Za-z_./-]*' hooks/hooks.json); do test -f "$f"; echo "ok $f"; done
+          for f in $(grep -oE '(hooks|skills)/[A-Za-z_./-]*' hooks/hooks.json); do test -f "$f"; echo "ok $f"; done
           for f in $(grep -o 'stacks/[a-z-]*\.md' skills/mapping-decisions/SKILL.md); do
             test -f "skills/mapping-decisions/$f"; echo "ok $f"
           done
