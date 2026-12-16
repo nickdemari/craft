@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.0.0
+
+Craft now does one thing: it helps you pick the architecture decisions your app's stack needs, record them, and keep to
+them. It is built like Superpowers: a short guide loads at session start, and the skills hand off to each other.
+
+- **`craft:using-craft`** loads at session start, after `/clear` and after compaction, followed by the titles of the
+  project's decision records.
+- **`craft:mapping-decisions`** lists the decisions a stack needs and where each one stands: recorded, in the code but
+  not recorded, recommended, or open.
+- **Stack guides** for Rails, Flutter with Firebase, and React with Supabase: the decisions worth making on each, and
+  what separates the options. They hold no answers; those are looked up in current docs each time. Other stacks are
+  worked out the same way without a guide.
+- **`craft:choosing`** teaches one open choice on one page, the lesson page from `craft:stack`.
+- **`craft:recording`** writes the record in the app's own format. A changed mind gets a new record, and the old one is
+  marked superseded.
+- **`craft:keeping-to-decisions`** checks a change against the records and stops to ask when one conflicts.
+- **`craft:writing-stack-guides`** adds or corrects a guide.
+- **`craft:reviewer`**, an agent, checks a lesson, record or guide against its sources before you see it.
+- Evals in `evals/` check that prompts load the right skill, and that fixes and questions load none.
+
+Removed:
+
+- The guard, and with it Python as a requirement.
+- The `craft` working-rules skill, `smart-commit`, `before-building`, `practices` and its part of the session note,
+  `craft:scout` and `craft:auditor`.
+- `craft:stack`, `craft:decide` and `craft:adopt`, folded into the skills above. A new app's records now go in its own
+  `docs/decisions/`, not in a repo of their own.
+- The reminder sent with every message.
+
 ## 1.3.0
 
 Guard:
