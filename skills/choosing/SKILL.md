@@ -1,44 +1,27 @@
 ---
-name: stack
-description: Choose and learn a software stack one decision at a time, and save it as decision records (ADRs) in a GitHub repo of its own. Use when the user is starting a new app, game, site or service, asks what stack, framework, database or hosting a new project should use, or wants to plan its architecture. Also use when they answer a lesson this skill showed. Not for adding a feature to an app whose stack is already chosen.
+name: choosing
+description: Teach one architecture choice that is expensive to undo on one visual page, with the options compared and a pick, and let the user choose. Use for an open decision from craft:mapping-decisions, when the user asks which database, sign-in, payments, hosting, job queue or major library to use, or when they want to reopen a recorded decision.
 ---
 
-Help the user pick a stack and understand it well enough to explain it to someone else. Teach one big choice at a time, let
-them choose, and save each choice as a decision record. Don't write any of the app.
+Help the user make one choice well enough to explain it to someone else. Teach it on one page, let them choose, then
+record it. Don't build it.
 
-## 1. Start
+## 1. Look first
 
-- If you don't know what they're building, who uses it and where, ask. One message, three questions at most.
-- If the project already has code on a chosen stack, this is for new stacks: use `craft:decide` for a new choice in it, or
-  `craft:adopt` to record the choices it has made.
-- Look for a lesson already under way: a folder beside the project named `*-stack-draft`. If there is one, its README says
-  which choices are made. Carry on from the next one.
-- Look for a stack they already have: `gh repo list --topic craft-stack --limit 50 --json name,description,visibility,url`.
-  If one could fit, say which and why in a line or two, and offer it before any lesson. See "Using a stack again".
+- If a record already settles it, say which one and stop, unless they want to reopen it.
+- If it's easy to change later, it isn't a decision: make the call, say why in a line, and carry on.
+- Read the code the choice touches and the versions the app pins. If a stack guide covers the choice, its "what
+  separates the options" is where the lesson starts.
 
-## 2. Draw the map
+## 2. Make the page
 
-Work out the layers this project needs. Take them from what it does: a game, an AI tool and a booking app don't have the
-same ones. Sort the choices:
-
-- **Big:** expensive to undo later, or the other choices depend on it. Five to eight of these, in the order they depend on
-  each other. Each gets a lesson.
-- **Small:** easy to change later. Pick these yourself, and list them in the README with a few words of reason.
-- **Not the stack:** choices that belong to this one app, such as "customers don't need accounts". Keep them out of the
-  records. Ask about one only when a big choice turns on it.
-
-## 3. Teach one choice
-
-Make the page at the end of this file, and publish it as an artifact. Use one artifact for the whole stack and update it
-for each lesson, so the link stays the same. Where artifacts aren't available, create the draft folder from step 4 (with
-`git init`), write `lesson.html` there with a doctype, `<meta charset="utf-8">`, a viewport tag and no body margin, and
-open it for them if you can. Add it to that folder's `.git/info/exclude`: it talks about their project, so it never goes
-in the repo.
+Make the page at the end of this file as `lesson.html` in a folder outside the repository. It is published in step 3.
 
 Keep the layout and style sheet. Replace every word and the map. The page has:
 
-- **The map.** Made choices are solid and say what was chosen. The present one is yellow. The rest are outlined and say the
-  question. The first page also lists the small choices you made, so they can object.
+- **The map.** The app's decisions from `craft:mapping-decisions`. Recorded ones are solid and say what was chosen. The
+  present one is yellow. The rest are outlined and say the question. The first page also lists the small choices you
+  made, so they can object.
 - **The moment.** Where this choice shows itself in their project: something that happens to a real user, in a sentence or
   two. Not a definition.
 - **Two or three options,** each drawn going through that same moment, so the difference can be seen. Two lines of words at
@@ -49,103 +32,31 @@ Keep the layout and style sheet. Replace every word and the map. The page has:
 
 Be right before being clear:
 
-- Check every claim that decides the choice against the current official docs, in this session, and link them. Don't
-  teach from memory. If you couldn't reach the docs, say so on the page, where the links would be.
+- Check every claim that decides the choice against the current official docs, for the versions the app uses, in this
+  session, and link them. Don't teach from memory. If you couldn't reach the docs, say so on the page, where the links
+  would be.
 - Show each option at its best. If an option can do the thing with a little work, say it can, and what the work is.
 - The moment has to separate the options. Cover their names: if two of them show the same thing happening, the picture
   teaches nothing. Use the moment where they part ways, such as the wifi dropping or two people acting at once. If there
   isn't one, it's a small choice.
 - Never invent a number. Prices and limits need a link and the date you checked.
 
-Then send two or three lines: the link, the question, and how to answer (the option's name, or what they'd change). Stop
-there. One lesson per message.
+## 3. Check it and publish it
 
-## 4. Save the choice
+Give the file's path to the `craft:reviewer` agent, with the question and the versions the app pins. Fix what it finds.
+A claim it can't confirm comes out, or the page says it's unchecked.
 
-When they choose, write the record and go straight to the next lesson. If they ask something instead, answer it. If they pick something other than your pick, record theirs. Write down a reason only if they gave one.
+Then publish it as an artifact. Use one artifact for all of an app's lessons and update it for each one, so the link
+stays the same. Where artifacts aren't available, add a doctype, `<meta charset="utf-8">`, a viewport tag and no body
+margin to the file, and open it for them if you can.
 
-Records live in a folder beside the project, never inside it: `../<short-name>-stack-draft/`. Run `git init` there the first
-time, and commit each record there as it's made: these commits are the draft's, not the app's. Nothing goes to GitHub yet.
+## 4. Send it
 
-`decisions/0003-data-in-postgres.md`:
+Two or three lines: the link, the question, and how to answer (the option's name, or what they'd change). One lesson
+per message. Stop there.
 
-```markdown
-# 0003. Data lives in Postgres
-
-- Status: Accepted
-- Date: 2026-01-31
-
-## Context
-
-The problem this settles, and what has to be true. Written so it makes sense without knowing the app.
-
-## Decision
-
-What was chosen, in a sentence or two, and why.
-
-## Options considered
-
-- **Postgres (chosen).** How it handles the problem.
-- **Firestore.** How it handles the problem, at its best.
-
-## Consequences
-
-What this makes easy, and what we give up.
-
-## What would change this
-
-## Sources
-
-- [Page title](https://…), checked 2026-01-31
-```
-
-- `Accepted` only when the user chose it. A small choice you made for them isn't a record; it goes in the README.
-- "Use Flutter" is a choice: record it. "I know Flutter" is a reason for your pick, not a choice: still ask, even if the
-  lesson is short.
-- No client names, people, prices of theirs, addresses or keys. Say "two bookings overlap", not "two customers at Sam's".
-- Never rewrite a record after the stack is on GitHub. A changed mind gets a new one, and the old one becomes
-  `Superseded by 0009`.
-- If a later choice breaks an earlier one, say so and reopen the earlier one before going on.
-- If the choices made so far turn a big one on the map into a small one, pick it, tell them why it no longer needs a lesson,
-  and let them object.
-
-`README.md` holds the map and is kept current after every choice: one sentence on what this stack is good for, a Mermaid
-`flowchart` of how the layers connect, a table of layers with the choice and a link to its record (or "Next" and "Later"), a
-short paragraph on how the pieces fit, and the small choices.
-
-## 5. Give the stack its repo
-
-After the last choice:
-
-1. Suggest a name that says what the stack is, not what the app is: `web-postgres-stack`, not `barber-app`. Check that it's
-   free: `gh repo view <name>` should fail.
-2. Read every file again as a stranger would. Take out anything about the app, its client or its people.
-3. Show the account it will be created under (`gh api user --jq .login`), the name, and the list of files. Ask:
-   **private or public?** Don't suggest that one is already chosen, and don't create anything until they answer. If they say
-   public, anyone can read it: first show them the full text that will be published, and the name and email from
-   `git log` that the commits will carry, and wait for a yes.
-4. Rename the folder to the stack's name, then run, with the one they chose spelled out:
-   `gh repo create <name> --private --source=<folder> --push --description "<what it's good for>"`
-   `gh repo edit <owner>/<name> --add-topic craft-stack`
-5. Check it's there with `gh repo view <owner>/<name> --json url,visibility`, then give them the link. If it isn't, say so.
-
-If `gh` is missing or signed out, the records are still safe in the folder. Give them the command to sign in, and finish
-when they're back.
-
-## 6. Link the app
-
-Add a short "Stack" section to the app's `CLAUDE.md`, or `AGENTS.md` if that's what it uses: the repo's link and a line per
-choice. Make the file if the project has neither.
-
-The stack's README can list the apps that use it. In a public repo, that shows the app's name to everyone, so ask first.
-
-Then stop. Say the stack is ready, and that building starts whenever they like.
-
-## Using a stack again
-
-Read the stack's records. Show the map with every choice made, and go over only the ones the new app puts in doubt, as
-lessons. If they keep the stack, link the app and stop. If any choice has to differ, it's a different stack: copy the
-records into a new draft folder, change those, and give it a repo of its own. Leave the first one alone.
+When they choose, use `craft:recording`. If they pick something other than your pick, record theirs. If they ask
+something instead, answer it. If a choice breaks an earlier one, say so and reopen the earlier one first.
 
 ## The lesson page
 

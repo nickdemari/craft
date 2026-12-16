@@ -9,36 +9,22 @@ permissions:
   contents: read
 
 jobs:
-  guard:
-    name: Guard tests (${{ matrix.os }}, Python ${{ matrix.python }})
+  hooks:
+    name: Session hook tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu-24.04: newer images ship no Python 3.9 build, and 3.9 is the oldest version the guard supports.
-        os: [ubuntu-24.04, macos-latest]
-        python: ['3.9', '3.13']
+        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-      - run: git --version
-      - run: python -m unittest discover -s tests -v
       - run: sh tests/session_start_test.sh
-
-  lint:
-    name: Lint, format and types
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.13'
-      - run: pip install ruff==0.17.6 mypy==2.4.1
-      - run: ruff check hooks tests
-      - run: ruff format --check hooks tests
-      - run: mypy
+      - name: The session note prints using-craft without its front matter
+        run: |
+          set -eu
+          out=$(sed '1,/^---$/d' skills/using-craft/SKILL.md)
+          printf '%s\n' "$out" | head -1 | grep -q '^$\|^Craft'
+          ! printf '%s\n' "$out" | grep -q '^name: '
 
   manifest:
     name: Manifests and frontmatter
@@ -61,9 +47,12 @@ jobs:
             sed -n '2,/^---$/p' "$f" | grep -q '^description: '
             echo "ok $f"
           done
-      - name: The version matches the changelog, and the hooks' files exist
+      - name: The version matches the changelog, and the files the hooks and guides name exist
         run: |
           set -eu
           version=$(python3 -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
           head -5 CHANGELOG.md | grep -qx "## $version"
-          for f in $(grep -o 'hooks/[A-Za-z_.-]*' hooks/hooks.json); do test -f "$f"; echo "ok $f"; done
+          for f in $(grep -o '\(hooks\|skills\)/[A-Za-z_./-]*' hooks/hooks.json); do test -f "$f"; echo "ok $f"; done
+          for f in $(grep -o 'stacks/[a-z-]*\.md' skills/mapping-decisions/SKILL.md); do
+            test -f "skills/mapping-decisions/$f"; echo "ok $f"
+          done
