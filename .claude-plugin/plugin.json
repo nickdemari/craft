@@ -1,7 +1,7 @@
 {
   "name": "craft",
-  "version": "1.3.0",
-  "description": "Decision records and per-tool best practices for Claude Code, plus an engineering discipline: stack lessons saved as ADRs, a one-page plan before building, working rules, atomic commits, a code scout, a diff auditor, and a guard that blocks git commands that would lose uncommitted work.",
+  "version": "2.0.0",
+  "description": "Pick the architecture decisions your stack needs and keep to them. Skills map the decisions a stack needs, teach each open choice on one page with its sources, write decision records (ADRs) in the app, and check later changes against them. Guides for Rails, Flutter with Firebase, and React with Supabase.",
   "author": {
     "name": "Nick Demari",
     "url": "https://demarily.dev"
@@ -9,5 +9,5 @@
   "homepage": "https://demarily.dev/craft/",
   "repository": "https://github.com/nickdemari/craft",
   "license": "MIT",
-  "keywords": ["adr", "decisions", "best-practices", "stack", "discipline", "workflow", "git", "commits", "code-review", "hooks"]
+  "keywords": ["adr", "architecture", "decisions", "decision-records", "stack", "skills", "rails", "flutter", "firebase", "react", "supabase"]
 }

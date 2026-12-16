@@ -1,12 +1,12 @@
 {
   "name": "craft",
   "owner": { "name": "Nick Demari", "url": "https://demarily.dev" },
-  "description": "Decision records, per-tool practices and careful changes for Claude Code.",
+  "description": "Pick the architecture decisions your stack needs, record them as ADRs, and keep to them.",
   "plugins": [
     {
       "name": "craft",
       "source": "./",
-      "description": "Decision records and per-tool best practices, stack lessons, a one-page plan before building, working rules, atomic commits, a code scout, a diff auditor, and a guard that blocks git commands that would lose work."
+      "description": "Maps the decisions a stack needs, teaches each open choice on one page with its sources, writes decision records (ADRs) in the app, and checks later changes against them. Guides for Rails, Flutter with Firebase, and React with Supabase."
     }
   ]
 }
