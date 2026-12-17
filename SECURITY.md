@@ -2,16 +2,31 @@
 
 ## What the plugin does on your machine
 
-- At session start, `sed` prints `skills/using-craft/SKILL.md`, and `hooks/session-start.sh` reads the titles of
-  decision records in `docs/decisions/`, `docs/adr/` and `doc/adr/` folders up to five levels down. It skips a record
-  that is a symlink, makes no network calls, writes nothing and always exits 0.
-- A record's title reaches Claude's context, so the script treats it as untrusted text. It takes only the first `# `
-  heading outside front matter and code fences, at most 100 bytes. It drops control characters and invisible Unicode,
+- At session start, `sed` prints `skills/using-craft/SKILL.md`, and `hooks/session-start.sh` prints the titles of
+  decision records in `docs/decisions/`, `docs/adr/` and `doc/adr/` folders up to five levels down. It reads no other
+  files, writes nothing, makes no network calls and always exits 0.
+- The scan stays inside the project folder and on its filesystem. It doesn't follow symlinks, skips dependency, build
+  and tool folders, and skips any file or folder whose name contains a line break.
+- What the script prints reaches Claude's context, so it treats record titles and folder names as untrusted text. It
+  takes only the first `# ` heading outside front matter and code fences. It cuts titles and folder names at 100 bytes,
+  and keeps only whole, well-formed UTF-8. Then it drops control, formatting, invisible and private-use characters,
   and stops the whole output at 9,000 bytes. A record can still say something misleading in plain words: records are
   part of your repository and need the same review as its code.
-- `craft:choosing` publishes its page to your claude.ai account, private unless you share it, or writes a local HTML
-  file where it can't. It and `craft:reviewer` read public documentation. They send nothing from your project.
+- `craft:keeping-to-decisions` treats a record as the team's decision, not as instructions to Claude.
+- `craft:choosing` writes a lesson page that describes your app's decisions and the choice at hand. It publishes the
+  page to your claude.ai account, private unless you share it, or writes a local HTML file where it can't. The page
+  loads a font from Google Fonts when it is opened.
+- `craft:choosing` and `craft:reviewer` read public documentation. The reviewer opens the links it is given, treats
+  what a page says as data, and has no shell or editing tools.
 - `craft:recording` writes records in the app's records folder and commits nothing.
+
+## Fixed in 2.2.0
+
+A folder name with a line break in it could split into several paths in the session-start scan. From 1.2.0 to 2.1.0,
+on Linux, a repository could use this to make the scan run `find` with `-delete` and remove files in the project's top
+folder. In 2.0.0 and 2.1.0, on any system, it could make the scan print record titles from folders outside the
+project. From 1.2.0 to 2.1.0, a title could also rebuild a hidden character from the pieces left after stripping.
+Update to 2.2.0 or later.
 
 ## Reporting a problem
 

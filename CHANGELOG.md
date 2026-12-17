@@ -1,5 +1,42 @@
 # Changelog
 
+## 2.2.0
+
+Craft went through a hostile review: seven reviewers, each an expert in one area, then a second pass that tried to
+refute every finding against its source. What held is fixed.
+
+Security:
+
+- **Fixed:** a folder name with a line break in it could split into several paths in the session-start scan. From
+  1.2.0 to 2.1.0, a repository could use this on Linux to make the scan run `find` with `-delete` and remove files in
+  the project's top folder. In 2.0.0 and 2.1.0 it could also make the scan print record titles from folders outside
+  the project, on any system. The scan now
+  skips such names, stays inside the project and on its filesystem, and cuts folder names at 100 bytes.
+- **Fixed:** stripping invisible characters could rebuild one from the pieces left around it. The scan now keeps only
+  well-formed UTF-8 before it strips, and it strips more: C1 controls, fillers, more variation selectors and
+  private-use characters.
+- `craft:keeping-to-decisions` treats a record as the team's decision, not as instructions. `craft:reviewer` treats
+  what a page says as data and never builds a URL from file contents.
+- `.gitattributes` keeps LF line endings. With CRLF, the session note printed nothing.
+- SECURITY.md said the skills send nothing from your project. Lesson pages describe your app and publish to your
+  claude.ai account, and it now says so.
+
+Guides:
+
+- 43 of the 53 findings on the guides held, fully or in part, and are fixed. 2 were refuted and 8 weren't worth
+  adding. Among the fixes: Rails side effects and payments around a transaction, Solid Queue's own database, Supabase
+  views that bypass row level security and server code that trusts `getSession()`, Firestore editions, transactions
+  offline, navigation keys between feature modules, schema changes that wait for a lock, and a rule that any server
+  can take any request.
+- A guide may hold up to 12 rules.
+
+Docs and evals:
+
+- The README says plainly that Craft is instructions to Claude, not a lock. It shows results with and without Craft,
+  states what Craft adds to context, adds `--scope project` to the marketplace command, and says how to remove it.
+- Four behaviour evals on a small Rails repository, run with and without Craft. Three differ, 3 of 3 against 0 of 3;
+  Claude already supersedes records correctly on its own.
+
 ## 2.1.0
 
 Craft now plans each app for the scale it has to reach.
