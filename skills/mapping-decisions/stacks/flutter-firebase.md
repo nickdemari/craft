@@ -18,6 +18,13 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 - Options to compare: Cloud Firestore, Realtime Database, SQL Connect (formerly Data Connect). Look for newer ones, and for Firestore editions.
 - Check: [Choose a database](https://firebase.google.com/docs/database/rtdb-vs-firestore), [Firebase SQL Connect](https://firebase.google.com/docs/sql-connect)
 
+### Where does the database live?
+
+- When it matters: before a Cloud Firestore database is created. Its location can't be changed afterwards.
+- What separates the options: whether the data keeps being served if a whole region is lost; write latency and cost, which a single region keeps lower; how close the location is to the users and to the functions and servers that call it.
+- Options to compare: a regional location, a multi-region location.
+- Check: [Cloud Firestore locations](https://firebase.google.com/docs/firestore/locations)
+
 ### Where does privileged code run?
 
 - When it matters: the app does anything a client can't be trusted with, such as taking payments, sending messages, admin actions, using secret keys, or writing across users.
@@ -38,6 +45,13 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 - What separates the options: whether mobile builds need their own app ID, name and Firebase config files per environment, which live in the native build; how CI picks an environment; how hard it is to ship a build pointed at the wrong project.
 - Options to compare: build flavors, a separate entry file per environment, compile-time defines, the Local Emulator Suite for local work. Look for newer ones.
 - Check: [Flutter flavors](https://docs.flutter.dev/deployment/flavors), [General best practices for Firebase projects](https://firebase.google.com/docs/projects/dev-workflows/general-best-practices), [Local Emulator Suite](https://firebase.google.com/docs/emulator-suite)
+
+### Do screens reach Firebase directly, or through repositories?
+
+- When it matters: before the app has many features. Firebase calls spread across screens have to be found and changed one by one when the data or its source changes.
+- What separates the options: whether a feature's view models and widgets can be tested on fake repositories, with no Firebase or emulator; whether Firestore documents are the app's models or are mapped into its own models in one place; whether a domain layer of use cases earns its extra classes.
+- Options to compare: widgets that call the Firebase SDKs directly, view models that call them, repositories over services that wrap them, the same with a domain layer of use cases. Look for newer ones.
+- Check: [Guide to app architecture](https://docs.flutter.dev/app-architecture/guide), [Architecture recommendations and resources](https://docs.flutter.dev/app-architecture/recommendations), [Testing each layer](https://docs.flutter.dev/app-architecture/case-study/testing)
 
 ### How is app state managed?
 
@@ -67,6 +81,13 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 - Options to compare: transactions, batched writes checked by security rules, writes from privileged code with a precondition, field increments.
 - Check: [Transactions and batched writes](https://firebase.google.com/docs/firestore/manage-data/transactions)
 
+### Is data many people read copied to each of them, or gathered when read?
+
+- When it matters: the same data shows up in many people's views, such as a feed, an inbox, a member list, or a name shown beside everything a user wrote.
+- What separates the options: Firestore bills each document written and each document a query returns, so a copy per reader moves cost from reads to writes; when the source changes, every copy has to change too, from the client in one batch or later from a function; whether one call can update every copy at once, which multi-path updates do in Realtime Database; whether one query can reach the data, such as a collection group query across subcollections that share a name.
+- Options to compare: a copy written into each reader's documents, queries that gather from many documents when read, a summary document kept by privileged code. Look for newer ones.
+- Check: [Understand Cloud Firestore billing](https://firebase.google.com/docs/firestore/pricing), [Choose a data structure](https://firebase.google.com/docs/firestore/manage-data/structure-data), [Collection group queries](https://firebase.google.com/docs/firestore/query-data/queries#collection-group-query), [Update specific fields](https://firebase.google.com/docs/database/flutter/read-and-write#update_specific_fields)
+
 ### How do crawlers and link previews see the web app's public pages?
 
 - When it matters: the app runs on the web and some pages need to be found in search or shared as links.
@@ -80,6 +101,72 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 - What separates the options: sending needs server credentials, so it runs wherever privileged code runs; whether web push is needed, which has its own setup; how device registrations are stored, refreshed and removed once stale.
 - Options to compare: Firebase Cloud Messaging sent from Cloud Functions, Firebase Cloud Messaging sent from your own server, a third-party push service. Look for newer ones.
 - Check: [Get started with Cloud Messaging in Flutter](https://firebase.google.com/docs/cloud-messaging/flutter/get-started), [Your server environment and FCM](https://firebase.google.com/docs/cloud-messaging/server)
+
+## Later, on a signal
+
+### When does one busy document become several?
+
+- When it matters: many people change the same document, such as a like count, a vote total or stock on hand.
+- Signal: writes or transactions on one document retry, slow down or fail on contention while writes elsewhere stay fast.
+- What separates the options: how fast one document takes writes depends on the workload, so it is found by load testing; shards raise the write rate, but reading the total loads every shard; a total kept by a Cloud Function needs no client write access, but still writes the one total document on every change, shows the new value late and runs the function each time; aggregation queries count when read, and don't update live or work from the cache.
+- Options to compare: field increments on one document, a distributed counter, a total kept by a Cloud Function, aggregation queries. Look for newer ones.
+- Check: [Updates to a single document](https://firebase.google.com/docs/firestore/best-practices#updates_to_a_single_document), [Distributed counters](https://firebase.google.com/docs/firestore/solutions/counters), [Write-time aggregations](https://firebase.google.com/docs/firestore/solutions/aggregation)
+
+### When does an indexed field that only increases get exempted or sharded?
+
+- When it matters: documents are created quickly with a timestamp or another indexed field that only ever goes up, or documents carry large arrays or maps.
+- Signal: Key Visualizer shows a bright band at one end of an index range, or write latency on the collection climbs as writes rise.
+- What separates the options: each write also writes the document's index entries, and an index on a field that only increases keeps them at one end of a range, which caps the collection's write rate; an exempt field can't be filtered or sorted on; a sharded field can, but each query runs once per shard, the app merges the results, and indexes are rebuilt with the shard first; the same exemption keeps large text, arrays and maps that are never queried out of the index.
+- Options to compare: automatic indexes on every field, single-field exemptions, a sharded timestamp. Look for newer ones.
+- Check: [Indexing best practices](https://firebase.google.com/docs/firestore/query-data/index-overview#indexing_best_practices), [Sharded timestamps](https://firebase.google.com/docs/firestore/solutions/shard-timestamp), [Overview of Key Visualizer](https://docs.cloud.google.com/firestore/docs/key-visualizer)
+
+### When do live listeners give way to reads on demand?
+
+- When it matters: screens listen to data that changes often, or many people listen to one large collection.
+- Signal: listener updates arrive later than the target allows after a write, or billed reads grow faster than active users.
+- What separates the options: writes and listeners are coupled, so a write hotspot slows listeners too; a listener is billed for each document that enters or changes in its results, and re-reads them on reconnect, how often depending on offline persistence; listeners on smaller collections with fewer writes respond faster than one on a large busy collection; a database only servers use can turn real-time updates off to raise write throughput.
+- Options to compare: long-lived listeners, listeners on smaller collections, one-time reads at a lower frequency, real-time updates turned off for a server-only database. Look for newer ones.
+- Check: [Understand real-time queries at scale](https://firebase.google.com/docs/firestore/real-time_queries_at_scale), [Billing for listens](https://firebase.google.com/docs/firestore/pricing#listens)
+
+### When do Cloud Functions get instance limits and warm instances?
+
+- When it matters: privileged code runs in Cloud Functions, with spiky traffic or a database or service behind it that accepts limited connections.
+- Signal: cold starts show up among the slowest requests the target counts, or a database or service behind the functions refuses connections at the busiest hour.
+- What separates the options: warm minimum instances cut cold starts but are billed while idle; a maximum caps cost and protects what sits behind it, but requests past the ceiling can be dropped; concurrency lets one instance serve several requests at once, which absorbs spikes without cold starts; whether the function's generation and CPU allow concurrency, and whether it is already on.
+- Options to compare: minimum instances, maximum instances, concurrency per instance where the function supports it.
+- Check: [Minimum and maximum instances](https://firebase.google.com/docs/functions/manage-functions#min-max-instances), [Allow concurrent requests](https://firebase.google.com/docs/functions/manage-functions#allow_concurrent_requests)
+
+### When does Realtime Database split across several instances?
+
+- When it matters: the app keeps its data in Realtime Database.
+- Signal: the Load graph in the database's usage tab stays near full at the busiest hour, and reads or writes slow past the target.
+- What separates the options: queries can't span instances, so the data splits along something each query stays inside, such as a customer; each instance has its own security rules to deploy; each client connects to the instance that holds its data, found from a fixed mapping or a lookup; Cloud Firestore scales without splitting.
+- Options to compare: one instance, several instances split by customer or dataset, moving the data to Cloud Firestore.
+- Check: [Scale with multiple databases](https://firebase.google.com/docs/database/usage/sharding), [Monitor database usage](https://firebase.google.com/docs/database/usage/monitor-usage#usage_metrics), [Choose a database](https://firebase.google.com/docs/database/rtdb-vs-firestore)
+
+### When do features become packages in a pub workspace?
+
+- When it matters: many people work on one Flutter app, and features start importing each other's files.
+- Signal: a change in one feature keeps breaking another, or analysis in the editor slows as the repository grows.
+- What separates the options: Dart's lints draw the line at packages, where `implementation_imports` flags an import of another package's `lib/src`, while inside one package any file can import any other unless an analyzer plugin adds rules of its own; a pub workspace resolves every package together into one lock file and lowers the analyzer's memory use on large repositories, but Dart allows one version of each package, so a shared dependency moves for every package at once; Melos builds on workspaces and can run scripts only in the packages changed since a git ref.
+- Options to compare: one app package with a folder per feature, local packages joined by path dependencies, a pub workspace, a pub workspace run with Melos. Look for newer ones.
+- Check: [Pub workspaces](https://dart.dev/tools/pub/workspaces), [Implementation files](https://dart.dev/tools/pub/package-layout#implementation-files), [implementation_imports](https://dart.dev/tools/linter-rules/implementation_imports), [Analyzer plugins](https://dart.dev/tools/analyzer-plugins), [Melos](https://pub.dev/packages/melos)
+
+### When is generated code limited or checked in?
+
+- When it matters: the app generates code with `build_runner`, such as immutable models and JSON mapping from freezed or json_serializable.
+- Signal: code generation takes longer than the team's target for it, or builds break on generated files that are out of date.
+- What separates the options: each builder runs on every file it matches unless `build.yaml` limits its inputs with `generate_for`; watch mode regenerates as files change, while a one-off build waits for someone to run it; generated files can be checked in, so a fresh checkout and CI need no generation step but reviews carry generated changes, or left out and generated on every machine and in CI.
+- Options to compare: one-off builds, watch mode while editing, builders limited to the files they need, generated files checked in, generated files built in CI. Look for newer ones.
+- Check: [build_runner](https://dart.dev/tools/build_runner), [build_runner: Additional configuration](https://pub.dev/packages/build_runner#additional-configuration), [build_runner: Output files](https://pub.dev/packages/build_runner#output-files)
+
+### When do Cloud Functions split into codebases?
+
+- When it matters: more than one team, repository or package defines Cloud Functions in the same Firebase project.
+- Signal: a deploy from one repository offers to delete functions another one defines, or each deploy redeploys functions nobody changed.
+- What separates the options: a codebase is its own functions entry in `firebase.json`, deployed alone with `--only functions:<codebase>` or with the rest in one command; without codebases, a deploy offers to delete functions defined outside the repository it runs from; codebases let a deploy skip unmodified functions, which splitting into files doesn't; a group exported from one file deploys by name with `--only functions:<group>`.
+- Options to compare: one codebase deployed whole, function groups deployed by name, a codebase per team or package. Look for newer ones.
+- Check: [Organize multiple functions](https://firebase.google.com/docs/functions/organize-functions)
 
 ## Rules worth recording
 
@@ -130,3 +217,15 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 - When it matters: the web output is changed after the Flutter build, such as pages pre-rendered into it or files renamed or added.
 - Why: Hosting uploads whatever folder it is given, so a plain build deploys cleanly and still breaks the routes that need the extra files. A predeploy hook that checks the output cancels the deploy when the check fails.
 - Check: [Predeploy and postdeploy hooks](https://firebase.google.com/docs/cli#hooks)
+
+### Busy collections get scattered document IDs and a gradual ramp-up
+
+- When it matters: the app creates documents quickly, or a launch, import or migration moves heavy traffic onto a new collection.
+- Why: Firestore keeps documents in key order and spreads load by splitting busy key ranges, but only after the load has held for a while. IDs that only increase send every new write to the last range, and traffic that jumps onto a new collection arrives before any split. Both show as latency and deadline exceeded errors. Automatic IDs are scattered.
+- Check: [Hotspots](https://firebase.google.com/docs/firestore/best-practices#hotspots), [Ramping up traffic](https://firebase.google.com/docs/firestore/best-practices#ramping_up_traffic), [Understand reads and writes at scale](https://firebase.google.com/docs/firestore/understand-reads-writes-scale)
+
+### Event-triggered functions survive repeats, drops and any order
+
+- When it matters: Cloud Functions react to database, sign-in, storage or other events.
+- Why: each event runs at least once and can run more than once, and Firestore events can arrive out of order. With retries off, the default, a failed run drops its event. Work that must happen once keys on the event ID, and a function that writes back to the document that triggered it can set itself off again.
+- Check: [Cloud Firestore triggers: limitations](https://firebase.google.com/docs/functions/firestore-events#limitations), [Retry asynchronous functions](https://firebase.google.com/docs/functions/retries#make_retryable_event-driven_functions_idempotent)
