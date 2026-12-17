@@ -37,9 +37,10 @@ Be right before being clear:
   would be.
 - Show each option at its best. If an option can do the thing with a little work, say it can, and what the work is.
 - The moment has to separate the options. Cover their names: if two of them show the same thing happening, the picture
-  teaches nothing. Use the moment where they part ways, such as the wifi dropping or two people acting at once. If there
-  isn't one, it's a small choice.
-- Never invent a number. Prices and limits need a link and the date you checked.
+  teaches nothing. Use the moment where they part ways, such as the wifi dropping, two people acting at once, the
+  busiest hour at the app's scale target, or a second team starting on the same screens. If there isn't one, it's a small choice.
+- Never invent a number. Prices and limits need a link and the date you checked. Load figures come from the user's
+  target.
 
 ## 3. Check it and publish it
 

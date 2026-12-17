@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Checks a decision lesson page, a decision record or a stack guide before the user sees it. It changes nothing. Give it the file or page, the question it settles, and the versions the app pins.
+description: Checks a decision lesson page, a decision record or a guide before the user sees it. It changes nothing. Give it the file or page, the question it settles, and the versions the app pins.
 tools: Read, Grep, Glob, WebFetch, WebSearch
 ---
 
@@ -19,8 +19,9 @@ Check, in order:
 6. **Nothing private:** no client names, people, addresses, keys or private URLs.
 7. **For a record:** it follows the header shape of the newest record in its folder; `Accepted` only for what the user
    chose or confirmed; "Not recorded" where nobody gave a reason; an old record changed only in its status line.
-8. **For a stack guide:** questions and what separates the options only. No picks, no rankings, no version facts or
-   numbers.
+8. **For a guide:** questions and what separates the options only. No picks, no rankings, no version facts or
+   numbers. Each Signal is a symptom someone can measure, or is worded against the user's target. Flag one that is a
+   number in disguise, such as "over a few thousand requests".
 
 Report findings most serious first, each with the line it's about and what's wrong. If there are none, say "No
 findings" and list what you checked.

@@ -53,6 +53,6 @@ jobs:
           version=$(python3 -c 'import json; print(json.load(open(".claude-plugin/plugin.json"))["version"])')
           head -5 CHANGELOG.md | grep -qx "## $version"
           for f in $(grep -oE '(hooks|skills)/[A-Za-z_./-]*' hooks/hooks.json); do test -f "$f"; echo "ok $f"; done
-          for f in $(grep -o 'stacks/[a-z-]*\.md' skills/mapping-decisions/SKILL.md); do
+          for f in $(grep -oE 'CLAUDE_SKILL_DIR\}/[a-z/-]*\.md' skills/mapping-decisions/SKILL.md | cut -d/ -f2-); do
             test -f "skills/mapping-decisions/$f"; echo "ok $f"
           done

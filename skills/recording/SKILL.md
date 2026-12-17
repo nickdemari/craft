@@ -55,7 +55,11 @@ What this makes easy, and what we give up.
 - **A choice the app already made:** Context and Decision say only what the code and notes show, with file paths. If
   the commit that introduced it shows when, say so. A reason only if a note, a commit message or the user gives one;
   otherwise "Not recorded." Leave out options nobody wrote down.
-- **A rule from a stack guide:** only after the user confirms it. The reason is the guide's, with its link.
+- **A rule from a guide:** only after the user confirms it. The reason is the guide's, with its link.
+- **The scale target:** its own record, with the user's figures as they gave them: users, data, reads against writes,
+  where the users are, the busiest moment, screens and features, people building it, and over what time. "What would change this" is the target being revised.
+- **A decision that waits for a signal:** record what the app does now. "What would change this" names the signal,
+  worded as the guide words it or against the target, and the decision it reopens.
 - `Accepted` only when the user chose or confirmed it. A small choice you made for them isn't a record.
 - No client names, people, prices of theirs, addresses or keys.
 
