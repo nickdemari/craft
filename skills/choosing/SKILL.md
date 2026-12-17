@@ -131,10 +131,10 @@ h2{font-size:24px;font-weight:500;line-height:1.15;letter-spacing:-.01em;margin-
 <p class="ask">A 45-minute cut starts at 10:00. Someone else picks 10:30. What stops them?</p>
 <div class="race">
 <div class="best"><h3>Postgres<span class="tag">My pick</span></h3><div class="tap"><i>10:00 to 10:45</i><strong>Saved</strong><i>10:30 to 11:00</i><strong>The database refuses it</strong></div><p>You write the rule once, in the table. Every booking has to pass it.</p></div>
-<div><h3>Firestore</h3><div class="tap"><i>10:00 to 10:45</i><strong>Saved</strong><i>10:30 to 11:00</i><strong>Your code refuses it</strong></div><p>You write the check yourself and run it in a transaction, everywhere that books.</p></div>
+<div><h3>Firestore</h3><div class="tap"><i>10:00 to 10:45</i><strong>Saved</strong><i>10:30 to 11:00</i><strong>Your function refuses it</strong></div><p>One server function makes every booking and checks in a transaction. Security rules block writes that skip it.</p></div>
 </div>
 <div class="trade"><p><b>What you give up</b>Firestore updates every screen live. With Postgres, you add that yourself.</p><p><b>What would change my pick</b>The day’s bookings must stay readable with no signal. Firestore can keep a copy on the device.</p></div>
-<p class="from">Checked: <a href="https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT">Postgres, constraints on ranges</a>, <a href="https://firebase.google.com/docs/firestore/manage-data/transactions">Firestore, transactions</a>, <a href="https://firebase.google.com/docs/firestore/manage-data/enable-offline">Firestore, offline</a></p>
+<p class="from">Checked: <a href="https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT">Postgres, constraints on ranges</a>, <a href="https://firebase.google.com/docs/firestore/manage-data/transactions">Firestore, transactions</a>, <a href="https://firebase.google.com/docs/functions/callable">Cloud Functions, callable functions</a>, <a href="https://firebase.google.com/docs/firestore/manage-data/enable-offline">Firestore, offline</a></p>
 </div>
 </div>
 <div class="keys"><p><b>Solid layers</b>Decided and saved</p><p><b>Yellow</b>The choice you’re making now</p><p><b>Outlined layers</b>Still to come</p></div>
