@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.1.0
+
+Craft now plans each app for the scale it has to reach.
+
+- **`craft:mapping-decisions`** asks for the scale target: users, data, reads against writes, where the users are, the
+  busiest moment, how many screens and features, and how many people build it. It sorts decisions into those to make now, because they would cost a rewrite once the app is
+  big, and those that can wait for a signal.
+- **A scale guide** for load and data, and **an app-size guide** for many screens, features and people, both for any
+  stack: what to decide now, what can wait and the signal for each, and rules such as safe retries and features that
+  never reach into each other.
+- **Each stack guide** gains a "Later, on a signal" section and its stack's own traps for load and for size.
+- **`craft:recording`** saves the target as its own record. A decision that waits is recorded now, with its signal
+  under "What would change this".
+- **`craft:keeping-to-decisions`** handles a signal showing up, such as slowness under load or teams breaking each
+  other's features. It rules out a plain fix first, then reopens the record whose signal it is.
+- Evals for scale and app-size prompts.
+
 ## 2.0.0
 
 Craft now does one thing: it helps you pick the architecture decisions your app's stack needs, record them, and keep to

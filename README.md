@@ -1,30 +1,34 @@
 # craft
 
-A [Claude Code](https://code.claude.com) plugin that helps you pick the architecture decisions your stack needs, record
-them as decision records (ADRs), and keep to them. More at [demarily.dev/craft](https://demarily.dev/craft/).
+A [Claude Code](https://code.claude.com) plugin that helps you make the architecture decisions your app needs to grow to
+large scale, in traffic and in screens and features, record them as decision records (ADRs), and keep to them. More at [demarily.dev/craft](https://demarily.dev/craft/).
 
 ## How it works
 
 At session start Craft tells Claude which skill fits which moment, and lists the project's decision records. The skills
 hand off to each other:
 
-1. **`craft:mapping-decisions`** reads the stack and lists the decisions it needs: recorded, in the code but not
-   recorded, recommended, or open.
+1. **`craft:mapping-decisions`** reads the app and the guides, asks for whatever is missing of the scale target, and
+   lists the decisions it needs: those to make now, because they would cost a rewrite once the app is big, and those
+   that can wait for a signal.
 2. **`craft:choosing`** teaches one open choice on one page: the moment the options part ways, each option at its best,
    a pick and what it gives up, with links to the current docs it checked.
 3. **`craft:recording`** writes the record in the app's `docs/decisions/` (or an existing `docs/adr/` or `doc/adr/`),
    in the format of the records already there. A changed mind gets a new record, and the old one is marked superseded.
 4. **`craft:keeping-to-decisions`** checks later changes against the records, and stops to ask when one conflicts.
+   When a record's signal shows up, such as slowness under load, it reopens that decision.
 
 Nothing that depends on an open choice is built until its record exists.
 
-## Stack guides
+## Guides
 
-A guide lists the decisions worth making on one stack and what separates the options. It holds no answers: those are
-looked up in current docs each time.
+A guide lists the decisions worth making and what separates the options: those to make now, those that can wait for a
+signal, and rules worth recording. It holds no answers: those are looked up in current docs each time.
 
-| Stack | Guide |
+| For | Guide |
 |---|---|
+| Any app: load and data | [`scale.md`](skills/mapping-decisions/scale.md) |
+| Any app: many screens, features and people | [`app-size.md`](skills/mapping-decisions/app-size.md) |
 | Rails | [`rails.md`](skills/mapping-decisions/stacks/rails.md) |
 | Flutter with Firebase | [`flutter-firebase.md`](skills/mapping-decisions/stacks/flutter-firebase.md) |
 | React with Supabase | [`react-supabase.md`](skills/mapping-decisions/stacks/react-supabase.md) |
@@ -36,11 +40,11 @@ Other stacks are worked out the same way without a guide. `craft:writing-stack-g
 | Piece | Kind | What it does |
 |---|---|---|
 | `craft:using-craft` | Skill, shown at session start | When to use each of the others. |
-| `craft:mapping-decisions` | Skill | The decisions a stack needs, and where each stands. |
+| `craft:mapping-decisions` | Skill | The decisions an app needs for its scale target, and where each stands. |
 | `craft:choosing` | Skill | One open choice taught on one page, with a pick and its sources. |
 | `craft:recording` | Skill | Writes or supersedes a record in the app's own format. |
-| `craft:keeping-to-decisions` | Skill | Checks a change against the records before it's made. |
-| `craft:writing-stack-guides` | Skill | Adds or corrects a stack guide. |
+| `craft:keeping-to-decisions` | Skill | Checks a change against the records, and reopens a decision when its signal shows. |
+| `craft:writing-stack-guides` | Skill | Adds or corrects a guide. |
 | `craft:reviewer` | Agent | Checks a lesson, record or guide against its sources before you see it. No editing tools. |
 | Session note | Hook | At session start, after `/clear` and after compaction: `using-craft`, then the record titles. |
 
