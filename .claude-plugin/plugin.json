@@ -1,7 +1,7 @@
 {
   "name": "craft",
-  "version": "2.1.0",
-  "description": "Make the architecture decisions your app needs to grow to large scale, in traffic and in screens and features, and keep to them. Skills ask for the scale target, map what to decide now and what can wait for a signal, teach each open choice on one page with its sources, write decision records (ADRs) in the app, and reopen them when a signal shows. A scale guide and an app-size guide for any stack, and guides for Rails, Flutter with Firebase, and React with Supabase.",
+  "version": "2.2.0",
+  "description": "Architecture decisions for an app that has to grow in load, data, screens and teams. Claude asks for the scale target, maps what to decide now and what can wait for a signal, teaches each open choice on one page with its sources, writes decision records (ADRs) in the repo, and checks later changes against them. A guide for load, a guide for app size, and guides for Rails, Flutter with Firebase, and React with Supabase. Instructions to Claude, not a lock.",
   "author": {
     "name": "Nick Demari",
     "url": "https://demarily.dev"
