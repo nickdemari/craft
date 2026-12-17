@@ -13,8 +13,8 @@ Use when: every app.
 
 ### What does the data divide on?
 
-- When it matters: the target is more than one database can hold or write, or each customer's data must be kept, moved or deleted as a unit. Then decide it while there is still one database: adding the key to every table and query on a live system is the expensive part. If neither holds, one database is enough.
-- What separates the options: which key most queries already carry, since a query without it has to ask every part; whether the key ever changes, since a changed key moves the row; whether it spreads writes or piles new ones on one part, as a key that only grows does; whether uniqueness rules and transactions stay inside one key, since a partitioned table can enforce a unique rule only when the rule includes the key, and most sharded systems avoid transactions that cross parts. Changing the key later means moving all the data.
+- When it matters: the target is more than one database can hold or write, each customer's data must be kept, moved or deleted as a unit, or old data is deleted in bulk by age, which partitions inside one database can do. Then decide it early: adding the key to every table and query on a live system is the expensive part. If none of these holds, it can wait.
+- What separates the options: which key most queries already carry, since a query without it has to ask every part; whether the key ever changes, since a changed key moves the row; whether it spreads writes or piles new ones on one part, as a key that only grows does; whether uniqueness rules and transactions stay inside one key, since a partitioned table can enforce a unique rule only when the rule includes the key, and transactions across parts are slower, weaker or not offered, depending on the system. Changing the key later means moving all the data.
 - Options to compare: tenant or account, user, region, time, a hash of one of these, several of these combined.
 - Check: [Sharding pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding), [Data partitioning](https://learn.microsoft.com/en-us/azure/well-architected/design-guides/partition-data), [Table partitioning](https://www.postgresql.org/docs/current/ddl-partitioning.html)
 
@@ -36,7 +36,7 @@ Use when: every app.
 
 - When it matters: any screen or API returns a list that grows with the data. The paging style is part of the API contract.
 - What separates the options: whether a page costs more the deeper it is, since rows skipped by an offset are still read; whether rows added or deleted between requests make pages skip or repeat; whether clients can jump to a page number or only move to the next one; a sort order that is unique, without which pages aren't stable.
-- Options to compare: offset and limit, keyset paging on a unique sort, cursor or continuation tokens, a next-page link in each response.
+- Options to compare: for how a page is found, offset and limit or keyset paging on a unique sort; for what the client sends, a page number, a cursor or continuation token, or a next-page link in each response.
 - Check: [LIMIT and OFFSET](https://www.postgresql.org/docs/current/queries-limit.html), [Support pagination](https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-implementation#support-pagination-for-requests-that-might-return-large-numbers-of-objects)
 
 ### How is one tenant or user kept from slowing the rest?
@@ -49,9 +49,9 @@ Use when: every app.
 ### How do schema changes ship while traffic runs?
 
 - When it matters: the app will change its tables after launch without taking the site down.
-- What separates the options: whether old and new code can both run against the schema during a deploy, with code that reads a new shape shipping before code that writes it; which changes your database makes without blocking writes, and which lock or rewrite the whole table; how a constraint check or index build on a large table runs without blocking writes; whether a deploy can still roll back once the schema has moved.
+- What separates the options: whether old and new code can both run against the schema during a deploy, with code that reads a new shape shipping before code that writes it; which changes your database makes without blocking writes, and which lock or rewrite the whole table, since some locks block reads too, even for a change that is quick; how long a change may wait for its lock; how a constraint check or index build on a large table runs without blocking writes; whether a deploy can still roll back once the schema has moved.
 - Options to compare: expand and contract across several deploys, the database's own online change features, a tool that builds a copy of the table and swaps it in, a maintenance window. Look for newer ones.
-- Check: [ALTER TABLE](https://www.postgresql.org/docs/current/sql-altertable.html), [Building indexes concurrently](https://www.postgresql.org/docs/current/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY), [Online DDL operations](https://dev.mysql.com/doc/refman/en/innodb-online-ddl-operations.html), [Ensure backwards compatibility for data store and schema changes](https://docs.aws.amazon.com/wellarchitected/latest/devops-guidance/dl.ads.5-ensure-backwards-compatibility-for-data-store-and-schema-changes.html), [Ensuring rollback safety during deployments](https://builder.aws.com/content/3F04j2yRAAMBuPSPs50xwXZqg01/ensuring-rollback-safety-during-deployments)
+- Check: [ALTER TABLE](https://www.postgresql.org/docs/current/sql-altertable.html), [Table-level locks](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-TABLES), [lock_timeout](https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-LOCK-TIMEOUT), [Building indexes concurrently](https://www.postgresql.org/docs/current/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY), [Online DDL operations](https://dev.mysql.com/doc/refman/en/innodb-online-ddl-operations.html), [Ensure backwards compatibility for data store and schema changes](https://docs.aws.amazon.com/wellarchitected/latest/devops-guidance/dl.ads.5-ensure-backwards-compatibility-for-data-store-and-schema-changes.html), [Ensuring rollback safety during deployments](https://builder.aws.com/content/3F04j2yRAAMBuPSPs50xwXZqg01/ensuring-rollback-safety-during-deployments)
 
 ### How will you see what is slow?
 
@@ -97,7 +97,7 @@ Use when: every app.
 ### When is splitting data across databases needed?
 
 - When it matters: the data or the writes could outgrow the largest database you can run.
-- Signal: write times stay past the target, or the data nears what one database can hold, after a larger server, read copies and a cache have been tried.
+- Signal: write times stay past the target after a larger server, read copies and a cache have been tried, or the data nears what one database can hold after a larger server, partitioning and archiving old data have been tried.
 - What separates the options: the key chosen under What does the data divide on?; how queries that span parts run, since the slowest part sets their speed; whether any transaction must cross parts; how data moves when parts grow uneven (a lookup map, ranges, a hash, or region); how backups, restores and schema changes run on every part.
 - Options to compare: separate databases per feature, rows split by key using a lookup, ranges, a hash or region, a database that splits data for you, such as Citus, Vitess, CockroachDB or Spanner. Look for newer ones.
 - Check: [Sharding pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding), [Data partitioning](https://learn.microsoft.com/en-us/azure/well-architected/design-guides/partition-data)
@@ -155,11 +155,17 @@ Use when: every app.
 ### Load tested against the target before launch
 
 - When it matters: the app has a scale target.
-- Why: a load test finds where the app breaks and which measure warns first, so you know what to watch. It runs on an environment shaped like production, with a realistic mix of requests and the real outside services, and the target sets pass or fail.
-- Check: [Performance testing](https://learn.microsoft.com/en-us/azure/well-architected/performance-efficiency/performance-test)
+- Why: a load test finds where the app breaks and which measure warns first, so you know what to watch. It runs on an environment shaped like production, with a realistic mix of requests and the real outside services, and the target sets pass or fail. A service that advises against load tests on it is replaced by a stand-in that waits as long as its live calls take.
+- Check: [Performance testing](https://learn.microsoft.com/en-us/azure/well-architected/performance-efficiency/performance-test), [Load testing](https://docs.stripe.com/rate-limits#load-testing)
 
 ### Each request and job carries one ID through logs and traces
 
 - When it matters: a request touches more than one service, worker or queue.
 - Why: with one trace ID passed along, the logs from every service line up for a single request. A message put on a queue carries the context of the request that created it, so the job that handles it links back. Pass it in the standard header, so tools from different vendors read the same ID.
 - Check: [Context propagation](https://opentelemetry.io/docs/concepts/context-propagation/), [Messaging spans](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/), [Trace Context](https://www.w3.org/TR/trace-context/), [Instrumenting distributed systems for operational visibility](https://builder.aws.com/content/3EuxPBdIiiUhB5IK47p3O3fxhy7/instrumenting-distributed-systems-for-operational-visibility)
+
+### Any server can take any request
+
+- When it matters: the app runs on more than one server, or its target needs it to.
+- Why: a later request may reach a different server, and any server can be replaced. Sessions, uploads and scheduled work live in shared stores, not in one server's memory or disk, so no request or job depends on the server that handled an earlier one.
+- Check: [Ensure that each request is stateless](https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-implementation#ensure-that-each-request-is-stateless)
