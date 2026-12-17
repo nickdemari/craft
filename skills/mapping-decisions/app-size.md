@@ -14,14 +14,14 @@ Use when: every app.
 ### What may depend on what?
 
 - When it matters: from the first code that features share. Once features import each other freely, untangling them means touching each one.
-- What separates the options: which way dependencies point, such as screens on data, features on shared code, the app on features, and never back; whether features may depend on each other, or only on a shared contract; how a wrong import is caught before it merges: by a lint rule, by a test, or by the build itself once the code is split into modules.
+- What separates the options: which way dependencies point, such as screens on data, features on shared code, the app on features, and never back; whether features may depend on each other, or only on a shared contract; whether a feature creates the services it uses or has them passed in by the app; how a wrong import is caught before it merges: by a lint rule, by a test, or by the build itself once the code is split into modules.
 - Options to compare: a lint rule over imports and folders (Nx module boundaries, dependency-cruiser), architecture tests (ArchUnit, ArchUnitNET), the build's own module boundaries once features become packages (see below). Look for newer ones.
 - Check: [Common modularization patterns](https://developer.android.com/topic/modularization/patterns), [Guide to app architecture](https://docs.flutter.dev/app-architecture/guide), [Enforce module boundaries](https://nx.dev/docs/features/enforce-module-boundaries)
 
 ### How do features talk to each other?
 
 - When it matters: one feature needs another's screen or data, such as a product page that opens checkout.
-- What separates the options: what crosses the boundary (an id, an event, a whole object); who knows about both sides, a mediator such as the app's navigation or the features themselves; whether shared state lets one feature change what another shows without either knowing; what breaks, and where, when one side changes the contract.
+- What separates the options: what crosses the boundary (an id, an event, a whole object), since an object goes stale and ties both sides to its shape; who knows about both sides, a mediator such as the app's navigation or the features themselves; whether shared state lets one feature change what another shows without either knowing, or is read-only to the others; what breaks, and where, when one side changes the contract.
 - Options to compare: navigation with ids as arguments, events that features publish and subscribe to, a shared service or data module behind an interface, shared state that features read and write. Look for newer ones.
 - Check: [Module to module communication](https://developer.android.com/topic/modularization/patterns#communication), [Communication between micro-frontends](https://docs.aws.amazon.com/prescriptive-guidance/latest/micro-frontends-aws/routing-communication.html#communication), [Shared state](https://docs.aws.amazon.com/prescriptive-guidance/latest/micro-frontends-aws/manage-dependencies.html#shared-state)
 
@@ -29,8 +29,8 @@ Use when: every app.
 
 - When it matters: different people or teams add screens, or the app opens from links.
 - What separates the options: whether every route lives in one table or each feature declares its own and the app joins them; whether the app knows each feature's inner screens or only its entry point; whether a feature can open another feature's screen without depending on its code; whether route paths are a contract that features keep stable; whether a link from outside the app opens the same screen a tap inside it would.
-- Options to compare: one route table owned by the app, routes declared per feature and included by the app, links as the only way from one feature to another. Look for newer ones.
-- Check: [Navigation in multi-module projects](https://developer.android.com/guide/navigation/integrations/multi-module), [Deep linking](https://docs.flutter.dev/ui/navigation/deep-linking)
+- Options to compare: one route table owned by the app, routes declared per feature and included by the app, navigation keys that each feature publishes in a small api module, links as the only way from one feature to another. Look for newer ones.
+- Check: [Navigation in multi-module projects](https://developer.android.com/guide/navigation/integrations/multi-module), [Modularize navigation code](https://developer.android.com/guide/navigation/navigation-3/modularize), [Deep linking](https://docs.flutter.dev/ui/navigation/deep-linking)
 
 ### Where do shared parts of the screens live?
 
@@ -65,7 +65,7 @@ Use when: every app.
 ### When do features become packages with enforced boundaries?
 
 - When it matters: the target has features built by separate teams.
-- Signal: a change in one feature keeps breaking another, or a feature can't be built or tested without building the whole app.
+- Signal: a change in one feature keeps breaking another, or building and testing a change takes longer than the team's target.
 - What separates the options: whether a boundary is held by the compiler or by a check over folders; what each module costs in build setup and boilerplate, since a split too fine costs more than it gives; whether modules are versioned and published, or always built together.
 - Options to compare: folders with the import checks chosen earlier, modules or packages in one build (Gradle modules, Swift packages, Bazel targets with visibility, workspace packages), packages published to a registry with their own versions. Look for newer ones.
 - Check: [Guide to Android app modularization](https://developer.android.com/topic/modularization#common-pitfalls), [Organizing your code with local packages](https://developer.apple.com/documentation/xcode/organizing-your-code-with-local-packages), [Visibility](https://bazel.build/concepts/visibility)
@@ -82,9 +82,9 @@ Use when: every app.
 
 - When it matters: the target has teams that need to release on their own schedule.
 - Signal: a team's finished change waits on another team's release, or one team's failing change holds back everyone's.
-- What separates the options: whether each part can be built, tested and released without the others; what the parts share at run time, such as a design system, sign-in or state, and how a shared dependency is upgraded across all of them; whether users still see one app; what it adds in builds, hosting and monitoring; whether the platform lets part of the app ship apart from the rest.
-- Options to compare: one app released as a whole, micro-frontends joined in the browser (Module Federation, import maps, single-spa), micro-frontends joined on the server or at the edge, separate apps joined by links. Look for newer ones.
-- Check: [Understanding and implementing micro-frontends on AWS](https://docs.aws.amazon.com/prescriptive-guidance/latest/micro-frontends-aws/introduction.html), [Managing dependencies for cross-cutting concerns](https://docs.aws.amazon.com/prescriptive-guidance/latest/micro-frontends-aws/manage-dependencies.html), [CI/CD for microservices](https://learn.microsoft.com/en-us/azure/architecture/microservices/ci-cd#why-a-robust-cicd-pipeline-matters)
+- What separates the options: whether each part can be built, tested and released without the others; what the parts share at run time, such as a design system, sign-in or state, and how a shared dependency is upgraded across all of them; whether users still see one app; what it adds in builds, hosting and monitoring; whether the platform lets part of the app ship apart from the rest, since app stores limit what an installed app may change without a new store release.
+- Options to compare: one app released as a whole, a release train on a fixed schedule with each team's work turned on by remote flags, micro-frontends joined in the browser (Module Federation, import maps, single-spa), micro-frontends joined on the server or at the edge, separate apps joined by links. Look for newer ones.
+- Check: [Understanding and implementing micro-frontends on AWS](https://docs.aws.amazon.com/prescriptive-guidance/latest/micro-frontends-aws/introduction.html), [Managing dependencies for cross-cutting concerns](https://docs.aws.amazon.com/prescriptive-guidance/latest/micro-frontends-aws/manage-dependencies.html), [CI/CD for microservices](https://learn.microsoft.com/en-us/azure/architecture/microservices/ci-cd#why-a-robust-cicd-pipeline-matters), [App Review Guidelines: software requirements](https://developer.apple.com/app-store/review/guidelines/#software-requirements)
 
 ### When is repeated boilerplate generated?
 
@@ -112,7 +112,7 @@ Use when: every app.
 
 ### Architecture rules are checked by a tool, not by review alone
 
-- When it matters: the app has rules about what may depend on what.
+- When it matters: the app has decided what may depend on what, whether features live in folders or in packages.
 - Why: a structure no one actively enforces wears away as the code grows. A check that fails the build holds the rule on every change, and states it where people run into it.
 - Check: [The growing codebase problem](https://developer.android.com/topic/modularization#growing-codebase), [Enforce module boundaries](https://nx.dev/docs/features/enforce-module-boundaries), [ArchUnit user guide](https://www.archunit.org/userguide/html/000_Index.html)
 

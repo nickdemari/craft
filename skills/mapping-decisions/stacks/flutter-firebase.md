@@ -7,16 +7,16 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 ### Which platforms does the app ship to?
 
 - When it matters: from the start. The web changes hosting, search and which plugins work. Desktop changes which Firebase products are usable.
-- What separates the options: whether every Firebase plugin the app needs supports each target; whether people have to find pages through search; whether the web build is the product or a companion to the mobile apps.
+- What separates the options: whether every Firebase plugin the app needs supports each target; whether Firebase supports production use on each desktop target; whether people have to find pages through search; whether the web build is the product or a companion to the mobile apps.
 - Options to compare: iOS and Android, web, desktop, or a mix of them.
 - Check: [Supported deployment platforms](https://docs.flutter.dev/reference/supported-platforms), [Add Firebase to your Flutter app](https://firebase.google.com/docs/flutter/setup)
 
 ### Which database holds the app's data?
 
 - When it matters: before the first screen that saves anything. Moving data and rewriting queries later touches most of the app.
-- What separates the options: the shape of the data and the queries it needs (documents, one large JSON tree, or related tables); how access is checked for each; how each behaves without a connection; what each one bills for.
+- What separates the options: the shape of the data and the queries it needs (documents, one large JSON tree, or related tables); how access is checked for each; how each behaves without a connection; what each one bills for; what each one indexes by default.
 - Options to compare: Cloud Firestore, Realtime Database, SQL Connect (formerly Data Connect). Look for newer ones, and for Firestore editions.
-- Check: [Choose a database](https://firebase.google.com/docs/database/rtdb-vs-firestore), [Firebase SQL Connect](https://firebase.google.com/docs/sql-connect)
+- Check: [Choose a database](https://firebase.google.com/docs/database/rtdb-vs-firestore), [Firebase SQL Connect](https://firebase.google.com/docs/sql-connect), [Compare Cloud Firestore editions](https://firebase.google.com/docs/firestore/compare-editions-for-native-mode)
 
 ### Where does the database live?
 
@@ -35,9 +35,9 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 ### How do users sign in?
 
 - When it matters: before any data is tied to a user. Changing providers later means migrating or linking accounts that already hold data.
-- What separates the options: how much a new user has to do before first use; whether a guest account can be upgraded later without losing its data; what each provider needs on each target (a popup or redirect on the web, a native plugin on mobile); what an app store asks of the sign-in options when a third-party sign-in is offered.
+- What separates the options: how much a new user has to do before first use; whether a guest account can be upgraded later without losing its data; what each provider needs on each target (on the web, a popup, or a redirect that needs sign-in served from the app's own domain; on mobile, a native plugin); what an app store asks of the sign-in options when a third-party sign-in is offered.
 - Options to compare: email and password, email link, phone, Google, Apple, other federated providers, anonymous accounts upgraded by linking. Look for newer ones.
-- Check: [Get started with Firebase Authentication](https://firebase.google.com/docs/auth/flutter/start), [Federated identity and social sign-in](https://firebase.google.com/docs/auth/flutter/federated-auth), [Link multiple auth providers](https://firebase.google.com/docs/auth/flutter/account-linking)
+- Check: [Get started with Firebase Authentication](https://firebase.google.com/docs/auth/flutter/start), [Federated identity and social sign-in](https://firebase.google.com/docs/auth/flutter/federated-auth), [Link multiple auth providers](https://firebase.google.com/docs/auth/flutter/account-linking), [Best practices for signInWithRedirect](https://firebase.google.com/docs/auth/web/redirect-best-practices)
 
 ### How does each build reach its environment?
 
@@ -77,16 +77,16 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 ### How are writes that can collide kept correct?
 
 - When it matters: two users or devices can change the same thing at once, such as a counter, a unique name, stock or a claimed slot.
-- What separates the options: whether the check can run on the client under security rules or needs privileged code; what the losing write gets back, which can differ from one path to another, so the collision itself needs a test.
+- What separates the options: whether the check can run on the client under security rules or needs privileged code; that transactions fail when the client is offline, while batched writes run even when the device is offline; what the losing write gets back, which can differ from one path to another, so the collision itself needs a test.
 - Options to compare: transactions, batched writes checked by security rules, writes from privileged code with a precondition, field increments.
 - Check: [Transactions and batched writes](https://firebase.google.com/docs/firestore/manage-data/transactions)
 
 ### Is data many people read copied to each of them, or gathered when read?
 
 - When it matters: the same data shows up in many people's views, such as a feed, an inbox, a member list, or a name shown beside everything a user wrote.
-- What separates the options: Firestore bills each document written and each document a query returns, so a copy per reader moves cost from reads to writes; when the source changes, every copy has to change too, from the client in one batch or later from a function; whether one call can update every copy at once, which multi-path updates do in Realtime Database; whether one query can reach the data, such as a collection group query across subcollections that share a name.
+- What separates the options: Firestore's Standard edition bills each document written and each document a query returns, and in either edition a copy per reader moves cost from reads to writes; when the source changes, every copy has to change too, from the client in one batch or later from a function; whether one call can update every copy at once, which multi-path updates do in Realtime Database; whether one query can reach the data, such as a collection group query across subcollections that share a name.
 - Options to compare: a copy written into each reader's documents, queries that gather from many documents when read, a summary document kept by privileged code. Look for newer ones.
-- Check: [Understand Cloud Firestore billing](https://firebase.google.com/docs/firestore/pricing), [Choose a data structure](https://firebase.google.com/docs/firestore/manage-data/structure-data), [Collection group queries](https://firebase.google.com/docs/firestore/query-data/queries#collection-group-query), [Update specific fields](https://firebase.google.com/docs/database/flutter/read-and-write#update_specific_fields)
+- Check: [Understand Cloud Firestore billing](https://firebase.google.com/docs/firestore/pricing), [Compare Cloud Firestore editions](https://firebase.google.com/docs/firestore/compare-editions-for-native-mode), [Choose a data structure](https://firebase.google.com/docs/firestore/manage-data/structure-data), [Collection group queries](https://firebase.google.com/docs/firestore/query-data/queries#collection-group-query), [Update specific fields](https://firebase.google.com/docs/database/flutter/read-and-write#update_specific_fields)
 
 ### How do crawlers and link previews see the web app's public pages?
 
@@ -100,7 +100,7 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 - When it matters: the app has to reach people when it isn't open.
 - What separates the options: sending needs server credentials, so it runs wherever privileged code runs; whether web push is needed, which has its own setup; how device registrations are stored, refreshed and removed once stale.
 - Options to compare: Firebase Cloud Messaging sent from Cloud Functions, Firebase Cloud Messaging sent from your own server, a third-party push service. Look for newer ones.
-- Check: [Get started with Cloud Messaging in Flutter](https://firebase.google.com/docs/cloud-messaging/flutter/get-started), [Your server environment and FCM](https://firebase.google.com/docs/cloud-messaging/server)
+- Check: [Get started with Cloud Messaging in Flutter](https://firebase.google.com/docs/cloud-messaging/flutter/get-started), [Your server environment and FCM](https://firebase.google.com/docs/cloud-messaging/server-environment)
 
 ## Later, on a signal
 
@@ -117,16 +117,16 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 - When it matters: documents are created quickly with a timestamp or another indexed field that only ever goes up, or documents carry large arrays or maps.
 - Signal: Key Visualizer shows a bright band at one end of an index range, or write latency on the collection climbs as writes rise.
 - What separates the options: each write also writes the document's index entries, and an index on a field that only increases keeps them at one end of a range, which caps the collection's write rate; an exempt field can't be filtered or sorted on; a sharded field can, but each query runs once per shard, the app merges the results, and indexes are rebuilt with the shard first; the same exemption keeps large text, arrays and maps that are never queried out of the index.
-- Options to compare: automatic indexes on every field, single-field exemptions, a sharded timestamp. Look for newer ones.
-- Check: [Indexing best practices](https://firebase.google.com/docs/firestore/query-data/index-overview#indexing_best_practices), [Sharded timestamps](https://firebase.google.com/docs/firestore/solutions/shard-timestamp), [Overview of Key Visualizer](https://docs.cloud.google.com/firestore/docs/key-visualizer)
+- Options to compare: Standard edition's automatic indexes on every field, single-field exemptions, a sharded timestamp. Look for newer ones.
+- Check: [Indexing best practices](https://firebase.google.com/docs/firestore/query-data/index-overview#indexing_best_practices), [Sharded timestamps](https://firebase.google.com/docs/firestore/solutions/shard-timestamp), [Overview of Key Visualizer](https://docs.cloud.google.com/firestore/native/docs/key-visualizer), [Compare Cloud Firestore editions](https://firebase.google.com/docs/firestore/compare-editions-for-native-mode)
 
 ### When do live listeners give way to reads on demand?
 
 - When it matters: screens listen to data that changes often, or many people listen to one large collection.
 - Signal: listener updates arrive later than the target allows after a write, or billed reads grow faster than active users.
-- What separates the options: writes and listeners are coupled, so a write hotspot slows listeners too; a listener is billed for each document that enters or changes in its results, and re-reads them on reconnect, how often depending on offline persistence; listeners on smaller collections with fewer writes respond faster than one on a large busy collection; a database only servers use can turn real-time updates off to raise write throughput.
+- What separates the options: writes and listeners are coupled, so a write hotspot slows listeners too; in Standard edition a listener is billed for each document that enters or changes in its results, and re-reads them on reconnect, how often depending on offline persistence, while Enterprise edition bills real-time updates separately; listeners on smaller collections with fewer writes respond faster than one on a large busy collection; a database only servers use can turn real-time updates off to raise write throughput.
 - Options to compare: long-lived listeners, listeners on smaller collections, one-time reads at a lower frequency, real-time updates turned off for a server-only database. Look for newer ones.
-- Check: [Understand real-time queries at scale](https://firebase.google.com/docs/firestore/real-time_queries_at_scale), [Billing for listens](https://firebase.google.com/docs/firestore/pricing#listens)
+- Check: [Understand real-time queries at scale](https://firebase.google.com/docs/firestore/real-time_queries_at_scale), [Billing for listens](https://firebase.google.com/docs/firestore/pricing#listens), [Compare Cloud Firestore editions](https://firebase.google.com/docs/firestore/compare-editions-for-native-mode)
 
 ### When do Cloud Functions get instance limits and warm instances?
 
@@ -139,7 +139,7 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 ### When does Realtime Database split across several instances?
 
 - When it matters: the app keeps its data in Realtime Database.
-- Signal: the Load graph in the database's usage tab stays near full at the busiest hour, and reads or writes slow past the target.
+- Signal: the Load or Connections graph in the database's usage tab stays near the instance's limit at the busiest hour.
 - What separates the options: queries can't span instances, so the data splits along something each query stays inside, such as a customer; each instance has its own security rules to deploy; each client connects to the instance that holds its data, found from a fixed mapping or a lookup; Cloud Firestore scales without splitting.
 - Options to compare: one instance, several instances split by customer or dataset, moving the data to Cloud Firestore.
 - Check: [Scale with multiple databases](https://firebase.google.com/docs/database/usage/sharding), [Monitor database usage](https://firebase.google.com/docs/database/usage/monitor-usage#usage_metrics), [Choose a database](https://firebase.google.com/docs/database/rtdb-vs-firestore)
@@ -191,8 +191,8 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 ### Web-only libraries sit behind conditional imports
 
 - When it matters: the app builds for the web and for mobile or desktop.
-- Why: web-only libraries aren't available on the other platforms, so one imported where a mobile build can reach it breaks that build. A runtime platform check doesn't help, because imports are settled when the code compiles.
-- Check: [package:web](https://pub.dev/packages/web), [Conditionally importing library files](https://dart.dev/tools/pub/create-packages#conditionally-importing-and-exporting-library-files)
+- Why: web-only libraries aren't available on the other platforms, so one imported where a mobile build can reach it breaks that build. A runtime platform check doesn't help, because imports are settled when the code compiles. Use `package:web` in place of `dart:html` and `dart:js_interop` in place of `package:js`: the older ones don't compile to WebAssembly.
+- Check: [package:web](https://pub.dev/packages/web), [Conditionally importing library files](https://dart.dev/tools/pub/create-packages#conditionally-importing-and-exporting-library-files), [Support for WebAssembly](https://docs.flutter.dev/platform-integration/web/wasm)
 
 ### Every machine and CI build with one pinned Flutter version
 
@@ -229,3 +229,9 @@ Use when: `pubspec.yaml` depends on `flutter`, and on `firebase_core` or a `fire
 - When it matters: Cloud Functions react to database, sign-in, storage or other events.
 - Why: each event runs at least once and can run more than once, and Firestore events can arrive out of order. With retries off, the default, a failed run drops its event. Work that must happen once keys on the event ID, and a function that writes back to the document that triggered it can set itself off again.
 - Check: [Cloud Firestore triggers: limitations](https://firebase.google.com/docs/functions/firestore-events#limitations), [Retry asynchronous functions](https://firebase.google.com/docs/functions/retries#make_retryable_event-driven_functions_idempotent)
+
+### A budget alert warns but doesn't stop spending
+
+- When it matters: the Firebase project has billing turned on.
+- Why: a budget alert only sends notices as spending crosses its thresholds, and every service keeps running and billing. Stopping at a budget takes a spend cap, where a service offers one, or code that turns billing off when an alert arrives.
+- Check: [Avoid surprise bills](https://firebase.google.com/docs/projects/billing/avoid-surprise-bills)

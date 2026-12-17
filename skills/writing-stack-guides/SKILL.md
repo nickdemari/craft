@@ -56,7 +56,7 @@ Use when: `Gemfile` lists `rails`.
   order they depend on each other. Options are named, never ranked.
 - **Later, on a signal:** up to 8 decisions that can wait until the app grows. Each Signal is a symptom someone can
   measure, or is worded against the user's target. Never a number.
-- **Rules worth recording:** 4 to 10, each right for nearly every app it covers, with why in a line or two.
+- **Rules worth recording:** 4 to 12, each right for nearly every app it covers, with why in a line or two.
 - No version numbers, prices, limits or other numbers, and nothing that goes stale. A fact that separates the options
   is checked in current docs first and worded so it stays true.
 - A stack guide covers what its stack does differently, at any size. It doesn't repeat the shared guides.

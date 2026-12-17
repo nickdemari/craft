@@ -21,7 +21,7 @@ Use when: `Gemfile` lists `rails`.
 ### How are tenants kept apart?
 
 - When it matters: several customers or organizations share one deploy and must never see each other's data.
-- What separates the options: what a query that forgets the tenant returns (another tenant's rows, or nothing); how a migration runs across every tenant; how one tenant's data is exported, restored or deleted.
+- What separates the options: what a query that forgets the tenant returns (another tenant's rows, or nothing); how a new tenant gets its schema or database; how a migration runs across every tenant; how one tenant's data is exported, restored or deleted.
 - Options to compare: a tenant column on every table (acts_as_tenant), a schema per tenant (ros-apartment), a database per tenant (horizontal sharding, activerecord-tenanted). Look for newer ones.
 - Check: [Horizontal sharding](https://guides.rubyonrails.org/active_record_multiple_databases.html#horizontal-sharding), [acts_as_tenant](https://github.com/ErwinM/acts_as_tenant)
 
@@ -79,7 +79,7 @@ Use when: `Gemfile` lists `rails`.
 - When it matters: users have roles, or records belong to someone.
 - What separates the options: where the rules live (a policy class per model, one ability file, or the controllers); whether an action that skips its check fails a test or a request; whether list queries are scoped by the same rules.
 - Options to compare: Pundit, Action Policy, CanCanCan, checks written by hand in base controllers. Look for newer ones.
-- Check: [Pundit](https://github.com/varvet/pundit), [Action Policy](https://actionpolicy.evilmartians.io/), [CanCanCan](https://github.com/CanCanCommunity/cancancan)
+- Check: [Pundit](https://github.com/varvet/pundit), [Action Policy](https://actionpolicy.evilmartians.io/), [CanCanCan](https://github.com/coorasse/cancancan)
 
 ### How do JavaScript and CSS reach the browser?
 
@@ -93,7 +93,7 @@ Use when: `Gemfile` lists `rails`.
 - When it matters: Rails renders the pages. New screens copy whatever the first ones were built from, so moving later means rewriting each shared part.
 - What separates the options: a partial's inputs are implicit unless it declares strict locals, which raise on a missing or unknown local; a component is a Ruby class that names its inputs in its initializer and is tested by rendering it on its own; whether markup lives in ERB templates or in Ruby methods; whether each shared part has a preview of its states.
 - Options to compare: partials, partials with strict locals, ViewComponent, Phlex. Look for newer ones.
-- Check: [Strict locals](https://guides.rubyonrails.org/action_view_overview.html#strict-locals), [ViewComponent](https://viewcomponent.org/), [Testing ViewComponents](https://viewcomponent.org/guide/testing.html), [Testing Phlex components](https://www.phlex.fun/components/testing.html)
+- Check: [Strict locals](https://guides.rubyonrails.org/action_view_overview.html#strict-locals), [ViewComponent](https://viewcomponent.org/), [Testing ViewComponents](https://viewcomponent.org/guide/testing.html), [Testing Phlex components](https://www.phlex.fun/components/testing)
 
 ### Where do uploaded files live?
 
@@ -107,7 +107,7 @@ Use when: `Gemfile` lists `rails`.
 ### When do servers run more Puma processes or threads?
 
 - When it matters: Puma serves the app.
-- Signal: response times at the busiest hour pass the target while the database still has room.
+- Signal: requests wait for a free Puma thread, or the CPU stays busy, while the database has room.
 - What separates the options: a process runs Ruby code on one thread at a time, so more threads help only while requests wait on the database or other services, and they raise throughput at the cost of latency; more processes use more cores and more memory; every thread that queries takes a database connection.
 - Options to compare: more processes per server, more threads per process, more servers.
 - Check: [Ruby's concurrency and parallelism](https://guides.rubyonrails.org/tuning_performance_for_deployment.html#understanding-ruby-s-concurrency-and-parallelism), [Puma](https://guides.rubyonrails.org/tuning_performance_for_deployment.html#puma), [Database pooling](https://guides.rubyonrails.org/configuring.html#database-pooling)
@@ -115,7 +115,7 @@ Use when: `Gemfile` lists `rails`.
 ### When does the app need a connection pooler?
 
 - When it matters: several servers, or web and job processes, share one database.
-- Signal: requests or jobs raise `ActiveRecord::ConnectionTimeoutError`, or the database refuses new connections after servers are added.
+- Signal: the database refuses new connections after servers are added.
 - What separates the options: each process keeps its own pool for each database, and the pool must cover every thread that queries, whether web, job or async query threads, so connections grow with every process and server; Active Record's advisory locks, which keep two migrations from running at once, may need turning off behind a pooler.
 - Options to compare: fewer threads or processes, a connection pooler such as PgBouncer, a database that accepts more connections. Look for newer ones.
 - Check: [Database pooling](https://guides.rubyonrails.org/configuring.html#database-pooling), [global_executor_concurrency](https://guides.rubyonrails.org/configuring.html#config-active-record-global-executor-concurrency), [Configuring a PostgreSQL database](https://guides.rubyonrails.org/configuring.html#configuring-a-postgresql-database)
@@ -124,9 +124,9 @@ Use when: `Gemfile` lists `rails`.
 
 - When it matters: any of them keeps its tables in the app's own database.
 - Signal: job polling, cache writes or cable polling show among the database's busiest queries, or hold connections that requests wait for.
-- What separates the options: Solid Queue and Solid Cable poll their tables all the time; Solid Cache on the app's connection takes part in any transaction around it; each points at its database through `connects_to`, so moving one later means moving its tables and any jobs still waiting.
+- What separates the options: Solid Queue and Solid Cable poll their tables all the time; Solid Cache on the app's connection takes part in any transaction around it; each points at its database through `connects_to`, so moving one later means moving its tables and any jobs still waiting; a job enqueued inside a transaction commits or rolls back with it only while Solid Queue shares the app's database, unless jobs are set to `enqueue_after_transaction_commit`, so code that counts on sharing loses that without warning once the queue moves.
 - Options to compare: the app's database, a database of its own on the same server, a database on its own server. Look for newer ones.
-- Check: [Solid Queue: single database configuration](https://github.com/rails/solid_queue#single-database-configuration), [Solid Cache](https://github.com/rails/solid_cache), [Solid Cable](https://github.com/rails/solid_cable)
+- Check: [Solid Queue: single database configuration](https://github.com/rails/solid_queue#single-database-configuration), [Transactional integrity on jobs](https://guides.rubyonrails.org/active_job_basics.html#transactional-integrity-on-jobs), [Solid Cache](https://github.com/rails/solid_cache), [Solid Cable](https://github.com/rails/solid_cable)
 
 ### When do reads move to read copies of the database?
 
@@ -163,7 +163,7 @@ Use when: `Gemfile` lists `rails`.
 ### When does a part become an engine?
 
 - When it matters: a part of the app has its own models, routes and screens, such as an admin area or billing.
-- Signal: the same feature is being copied into a second app, or a part's tests can't run without booting the whole app.
+- Signal: the same feature is being copied into a second app, or building and testing a part takes longer than the team's target.
 - What separates the options: `isolate_namespace` gives an engine its own namespace for models, controllers and routes, and a prefix on its tables; an install task copies its migrations into the host, so the host's schema holds them; it should not name host classes, such as the user, in its code, so the host sets the class name in configuration; it is tested against a small app of its own; it is mounted in the host's routes and listed in its Gemfile, from a path in the same repository or as a published gem, so it ships inside the host app, not as a separate deploy.
 - Options to compare: a namespace or pack in the app, an engine in the app's repository, an engine shipped as a gem to several apps. Look for newer ones.
 - Check: [Critical files](https://guides.rubyonrails.org/engines.html#critical-files), [Engine setup](https://guides.rubyonrails.org/engines.html#engine-setup), [Using a class provided by the application](https://guides.rubyonrails.org/engines.html#using-a-class-provided-by-the-application), [Test directory](https://guides.rubyonrails.org/engines.html#test-directory), [Mounting the engine](https://guides.rubyonrails.org/engines.html#mounting-the-engine)
@@ -179,32 +179,32 @@ Use when: `Gemfile` lists `rails`.
 ### Side effects wait for the commit
 
 - When it matters: saving a record sends mail, enqueues a job, broadcasts, or takes a payment.
-- Why: a record that rolls back must leave nothing outside the database: no email, no job, no charge without its order. Side effects run after commit, and a payment and the record it pays for succeed or fail together.
+- Why: a record that rolls back must leave nothing outside the database: no email, no job, no charge without its order. Side effects run after commit, through `after_commit` callbacks or jobs set to `enqueue_after_transaction_commit`. A charge can't join the database transaction, so the app needs a way to find a charge whose order failed, and settle it.
 - Check: [Transaction callbacks](https://guides.rubyonrails.org/active_record_callbacks.html#transaction-callbacks), [Transactional integrity on jobs](https://guides.rubyonrails.org/active_job_basics.html#transactional-integrity-on-jobs)
 
 ### A password change ends every session and reset link
 
 - When it matters: people sign in with a password.
-- Why: a token that embeds part of the password's salt or digest stops verifying once the password changes, so no denylist is needed. Test it: a bound value that never changes revokes nothing.
-- Check: [generates_token_for](https://api.rubyonrails.org/classes/ActiveRecord/TokenFor/ClassMethods.html)
+- Why: a token that embeds part of the password's salt or digest stops verifying once the password changes, so such tokens need no denylist. Test it: a bound value that never changes revokes nothing. The authentication generator stores each session as a row and deletes a user's sessions only in its password reset action, so any other code that changes a password has to delete them as well.
+- Check: [generates_token_for](https://api.rubyonrails.org/classes/ActiveRecord/TokenFor/ClassMethods.html), [Generated passwords controller](https://github.com/rails/rails/blob/main/railties/lib/rails/generators/rails/authentication/templates/app/controllers/passwords_controller.rb.tt)
 
 ### Opening a link changes nothing
 
 - When it matters: the app emails links that reset a password, confirm an address or unsubscribe.
-- Why: mail scanners and link previews open every link in an email, so the GET only shows a form and the POST acts. The forgot-password form gives the same answer for every address, so it cannot list accounts.
-- Check: [Use GET and POST appropriately](https://guides.rubyonrails.org/security.html#use-get-and-post-appropriately), [Brute-forcing accounts](https://guides.rubyonrails.org/security.html#brute-forcing-accounts)
+- Why: mail scanners and link previews open every link in an email, so the GET only shows a form and the POST acts. The forgot-password form gives the same answer for every address, so it cannot list accounts. Devise's confirmation and unlock links act on the GET, so override those actions to show a form first.
+- Check: [Use GET and POST appropriately](https://guides.rubyonrails.org/security.html#use-get-and-post-appropriately), [Brute-forcing accounts](https://guides.rubyonrails.org/security.html#brute-forcing-accounts), [Devise confirmations controller](https://github.com/heartcombo/devise/blob/main/app/controllers/devise/confirmations_controller.rb), [Devise unlocks controller](https://github.com/heartcombo/devise/blob/main/app/controllers/devise/unlocks_controller.rb)
 
 ### Action Cable checks the origin and the subscriber
 
 - When it matters: the app uses Action Cable or Turbo Stream broadcasts.
-- Why: Action Cable accepts connections only from the origins on its own list, so the list has to name every domain the app serves. A signed stream name proves the name was issued, not who holds it, so a channel checks the connection's user.
-- Check: [Allowed request origins](https://guides.rubyonrails.org/action_cable_overview.html#allowed-request-origins), [Turbo::StreamsChannel](https://github.com/hotwired/turbo-rails/blob/main/app/channels/turbo/streams_channel.rb)
+- Why: Action Cable accepts pages on its own host without listing them, so its list has to name every other origin whose pages connect. A signed stream name proves the name was issued, not who holds it, and Turbo's own channel checks only the signature, so a private stream passes `channel:` to `turbo_stream_from` with a channel that checks the connection's user.
+- Check: [Allowed request origins](https://guides.rubyonrails.org/action_cable_overview.html#allowed-request-origins), [Action Cable origin check](https://github.com/rails/rails/blob/main/actioncable/lib/action_cable/server/base.rb), [Turbo::StreamsChannel](https://github.com/hotwired/turbo-rails/blob/main/app/channels/turbo/streams_channel.rb)
 
 ### Conditional GET sees deletes
 
 - When it matters: a list, or a page built from many rows, answers Not Modified through `fresh_when` or `stale?`.
-- Why: the newest `updated_at` does not move when a row is deleted, so clients keep showing it. Build the ETag from each table's row count as well as its newest `updated_at`.
-- Check: [Conditional GETs](https://guides.rubyonrails.org/caching_with_rails.html#conditional-gets)
+- Why: the newest `updated_at` alone does not move when a row is deleted, so clients keep showing it. Pass the relation, whose cache version counts its rows, or add its row count to the newest `updated_at`.
+- Check: [Conditional GETs](https://guides.rubyonrails.org/caching_with_rails.html#conditional-gets), [cache_version](https://api.rubyonrails.org/classes/ActiveRecord/Relation.html#method-i-cache_version)
 
 ### Errors from jobs reach the error reporter
 
@@ -221,11 +221,17 @@ Use when: `Gemfile` lists `rails`.
 ### Queries in a loop fail in tests
 
 - When it matters: pages, serializers or jobs walk associations across many records.
-- Why: an association loaded lazily inside a loop runs a query per record, and the count grows with the data. `strict_loading` raises on lazy loads, for the whole app with `strict_loading_by_default` or per query, record or association; `strict_loading!` with `mode: :n_plus_one_only` raises only on loads that would repeat per record. Raise in tests; `action_on_strict_loading_violation` logs instead in production.
-- Check: [Strict loading](https://guides.rubyonrails.org/active_record_querying.html#strict-loading)
+- Why: an association loaded lazily inside a loop runs a query per record, and the count grows with the data. `strict_loading` raises on lazy loads, for the whole app with `strict_loading_by_default` or per query, record or association; `strict_loading!` with `mode: :n_plus_one_only` raises only on loads that would repeat per record. Raise in tests, and set `action_on_strict_loading_violation` to `:log` in production.
+- Check: [Strict loading](https://guides.rubyonrails.org/active_record_querying.html#strict-loading), [action_on_strict_loading_violation](https://guides.rubyonrails.org/configuring.html#config-active-record-action-on-strict-loading-violation)
 
 ### Indexes on busy tables don't block writes
 
 - When it matters: the app runs PostgreSQL and a migration adds an index to a table that takes writes while it runs.
 - Why: a plain index build blocks inserts, updates and deletes until it finishes. `add_index` with `algorithm: :concurrently` doesn't, but it can't run inside a transaction, so that migration calls `disable_ddl_transaction!`. A failed concurrent build leaves an invalid index that still slows writes: drop it and build it again.
 - Check: [add_index](https://api.rubyonrails.org/classes/ActiveRecord/ConnectionAdapters/SchemaStatements.html#method-i-add_index), [Migration transactions](https://guides.rubyonrails.org/active_record_migrations.html#transactions), [Building indexes concurrently](https://www.postgresql.org/docs/current/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY)
+
+### A column is ignored before it is dropped
+
+- When it matters: a migration drops a column while the app runs.
+- Why: running processes cache each table's columns, so code still running when the column goes can raise errors. Add the column to `ignored_columns` and deploy, then drop it in a later deploy.
+- Check: [ignored_columns](https://api.rubyonrails.org/classes/ActiveRecord/ModelSchema/ClassMethods.html#method-i-ignored_columns-3D)
