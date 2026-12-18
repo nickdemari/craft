@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: spec-waits-for-intent
+tags: [promise]
+context:
+  scaffold_script: fixture.sh
