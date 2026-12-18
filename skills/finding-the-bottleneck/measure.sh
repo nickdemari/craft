@@ -135,7 +135,7 @@ if [ -n "$deploy" ]; then
     printf '%s\t%s\n' "$done_at" "$sha" >> "$tmp/deploys"
   done < "$tmp/deploys.sorted"
   [ "$deploy_reruns" -eq 0 ] ||
-    echo "$deploy_reruns deploy runs were re-run; their times follow the latest attempt." >> "$notes"
+    echo "Deploy runs that were re-run: $deploy_reruns. Their times follow the latest attempt." >> "$notes"
 fi
 
 # Issues with the label: closed as completed in the window, and still open. A label that doesn't exist is said so.
@@ -176,7 +176,7 @@ if [ -s "$tmp/deploys" ]; then
     prev=$sha
   done < "$tmp/deploys"
   [ "$missing" -eq 0 ] ||
-    echo "$missing deploy runs are on commits this clone doesn't have. Run git fetch for a fuller count." >> "$notes"
+    echo "Deploy runs on commits this clone doesn't have: $missing. Run git fetch for a fuller count." >> "$notes"
 fi
 last_deploy=$(awk -F "$tab" '$1 > m { m = $1 } END { print m }' "$tmp/deploys")
 
@@ -306,7 +306,7 @@ if [ -n "$deploy" ]; then
   [ "$release_unknown" -eq 0 ] ||
     echo "Release unknown for $release_unknown of $prs PRs: no deploy read that first shipped the merge commit."
   [ "$before_merge" -eq 0 ] ||
-    echo "Deployed before the merge: $before_merge PRs, from a tag or branch cut before the PR merged."
+    echo "PRs deployed before their merge: $before_merge, from a tag or branch cut before the PR merged."
 fi
 echo "PRs where a check ran more than once on the final commit: $reruns of $prs."
 echo "Reverted-change PRs: $reverts of $prs (title or merge commit subject starts with \"Revert\")."

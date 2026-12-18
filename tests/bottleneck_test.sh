@@ -138,6 +138,17 @@ printf '33\t%s\t%s\tmain\t2\n22\t%s\t%s\tmain\t1\n' "$((merged_12 + 1500))" "$sh
 # A deploy on PR 3's commit that finished before PR 3 merged.
 printf '77\t%s\t%s\tmain\t1\n' "$((merged_3 - 1200))" "$sha_3" > "$tmp/deploys-before"
 # Tag runs: a release tag after PR 2, and a branch named like a release that isn't a tag.
+# Six deploys, one after each even-numbered PR k, each finishing k * 10 minutes after PR k merged: two PRs a deploy.
+# Per deploy, the two waits are k * 600 and that plus the gap since PR k - 1 merged (100,600 s; 97,000 for PR 3), so
+# the per-deploy medians run from 50,900 s (PR 4's deploy) to 57,500 s (PR 12's); per PR the median is 53,300 s.
+: > "$tmp/deploys-six"
+k=12
+while [ "$k" -ge 2 ]; do
+  eval "m=\$merged_$k s=\$sha_$k"
+  printf '1%02d\t%s\t%s\tmain\t1\n' "$k" "$((m + 300))" "$s" >> "$tmp/deploys-six"
+  echo "$((m + k * 600))" > "$tmp/jobs-1$(printf %02d "$k")"
+  k=$((k - 2))
+done
 printf '44\t%s\t%s\trelease-2\t1\n55\t%s\t%s\trelease-branch\t1\n' "$((merged_2 + 600))" "$sha_2" "$((merged_12 + 50))" "$sha_12" > "$tmp/tagdeploys"
 
 day=$(date -u -d "@$(( $(date +%s) - 90 * 86400 ))" +%Y-%m-%d 2>/dev/null || date -u -r "$(( $(date +%s) - 90 * 86400 ))" +%Y-%m-%d)
@@ -167,6 +178,7 @@ case "\$*" in
   "api \$r/actions/runs/44/jobs?per_page=100 --paginate --jq "*) echo "$((merged_2 + 900))" ;;
   "api \$r/actions/runs/66/jobs?per_page=100 --paginate --jq "*) echo "$((merged_6 + 900))" ;;
   "api \$r/actions/runs/77/jobs?per_page=100 --paginate --jq "*) echo "$((merged_3 - 900))" ;;
+  "api \$r/actions/runs/1"[01][0-9]"/jobs?per_page=100 --paginate --jq "*) id=\${2#\$r/actions/runs/}; cat "$tmp/jobs-\${id%%/*}" ;;
   "label list --limit 1000 --json name --jq "*) printf 'bug\nenhancement\n' ;;
   "issue list --state closed --label bug --search closed:>=$day --limit 1000 --json createdAt,closedAt,stateReason --jq "*"COMPLETED"*) printf '%s\t%s\n' 1797000000 1797086400 ;;
   "issue list --state open --label bug --limit 1000 --json createdAt --jq "*) printf '%s\n' 1796900000 ;;
@@ -202,7 +214,7 @@ has "Reverted-change PRs: 1 of 13"
 has "These aren't DORA's metrics."
 has "1 of 13 PRs had more, so their checks may read short."
 has "| merged-to-deployed | Merged to the last job of the first successful \"Deploy Prod\" run on main that contains it | 4d 2h | too few for a range | 7d 0h | 12 PRs, 2 deploys |"
-has "1 deploy runs were re-run; their times follow the latest attempt."
+has "Deploy runs that were re-run: 1. Their times follow the latest attempt."
 has "Verdict: can't name the longest window. merged-to-deployed has too few deploys for a range."
 lacks "Release unknown"
 check "made no unexpected gh call" '! grep -q UNEXPECTED "$tmp/calls"'
@@ -215,7 +227,7 @@ has "| merged-to-deployed | Merged to the last job of the first successful \"Dep
 
 name="deploy on a missing commit"
 out=$(FAKE_DEPLOYS="$tmp/deploys-gap" run --deploy-workflow 202 --per-pr)
-has "1 deploy runs are on commits this clone doesn't have."
+has "Deploy runs on commits this clone doesn't have: 1."
 has "| #2 | 20m | 5m | 15m |"
 has "| #7 | 1h 10m | 5m | unknown |"
 has "Release unknown for 10 of 13 PRs"
@@ -223,7 +235,12 @@ has "Release unknown for 10 of 13 PRs"
 name="deployed before the merge"
 out=$(FAKE_DEPLOYS="$tmp/deploys-before" run --deploy-workflow 202 --per-pr)
 has "| #3 | 30m | 5m | before merge |"
-has "Deployed before the merge: 1 PRs"
+has "PRs deployed before their merge: 1,"
+
+name="per-deploy range"
+out=$(FAKE_DEPLOYS="$tmp/deploys-six" run --deploy-workflow 202)
+has "| merged-to-deployed | Merged to the last job of the first successful \"Deploy Prod\" run on main that contains it | 14h 48m | 14h 8m to 15h 58m | 1d 5h | 12 PRs, 6 deploys |"
+has "Verdict: the longest window is merged-to-deployed."
 
 name="tag deploys"
 : > "$tmp/calls"
