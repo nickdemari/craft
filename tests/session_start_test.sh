@@ -93,7 +93,7 @@ has "- 0013. Linesep softhy selector"
 lacks "Injected"
 has "Decision records in a/b/c/docs/decisions (1)"
 has "Decision records in doc/adr (1)"
-check "no carriage return" '! printf "%s" "$out" | grep -q "$(printf "\r")"'
+check "no carriage return" '! printf "%s" "$out" | LC_ALL=C grep -qF "$(printf "\r")"'
 
 name="many records"
 proj="$tmp/many"
@@ -156,8 +156,8 @@ mkdir -p "$proj/docs/decisions"
 printf '# 0001. A\363\240\342\200\213\201\222B\n' > "$proj/docs/decisions/0001-tag.md"
 printf '# 0002. C\342\342\200\213\200\256D\n' > "$proj/docs/decisions/0002-bidi.md"
 out=$(LANG=en_US.UTF-8 run "$proj")
-check "no tag character" '! printf "%s" "$out" | grep -q "$(printf "\363\240")"'
-check "no bidi override" '! printf "%s" "$out" | grep -q "$(printf "\342\200\256")"'
+check "no tag character" '! printf "%s" "$out" | LC_ALL=C grep -qF "$(printf "\363\240")"'
+check "no bidi override" '! printf "%s" "$out" | LC_ALL=C grep -qF "$(printf "\342\200\256")"'
 has "- 0001. AB"
 has "- 0002. CD"
 
