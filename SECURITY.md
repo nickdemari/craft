@@ -28,14 +28,6 @@
   checks every option and every field it reads, writes only to a temporary folder it removes, and sends nothing
   anywhere else.
 
-## Fixed in 2.2.0
-
-A folder name with a line break in it could split into several paths in the session-start scan. From 1.2.0 to 2.1.0,
-on Linux, a repository could use this to make the scan run `find` with `-delete` and remove files in the project's top
-folder. In 2.0.0 and 2.1.0, on any system, it could make the scan print record titles from folders outside the
-project. From 1.2.0 to 2.1.0, a title could also rebuild a hidden character from the pieces left after stripping.
-Update to 2.2.0 or later.
-
 ## Reporting a problem
 
 Open an issue with what happened and what you expected. For anything you'd rather not post publicly, use the contact
