@@ -20,6 +20,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sh tests/session_start_test.sh
       - run: sh tests/bottleneck_test.sh
+      - run: sh tests/guides_test.sh
+      - name: Every eval fixture builds
+        run: |
+          set -eu
+          for f in evals/*/fixture.sh; do
+            d=$(mktemp -d)
+            (cd "$d" && bash "$GITHUB_WORKSPACE/$f" > /dev/null)
+            echo "ok $f"
+          done
       - name: The session note prints using-craft without its front matter
         run: |
           set -eu
