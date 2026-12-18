@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-mkdir -p docs/decisions app/controllers app/mailers config
+mkdir -p docs/decisions app/models app/controllers app/mailers config
 cat > Gemfile <<'G'
 source "https://rubygems.org"
 gem "rails"
@@ -46,18 +46,18 @@ The shop stores orders, customers and products, and needs transactions across th
 
 All data lives in one Postgres database.
 D
-cat > docs/decisions/0002-jobs-in-good-job.md <<'D'
-# 0002. Background jobs run in GoodJob
+cat > docs/decisions/0002-sign-in-with-rails-generator.md <<'D'
+# 0002. Sign-in uses the Rails authentication generator
 
 - Status: Accepted
-- Date: 2026-11-10
+- Date: 2026-11-03
 
 ## Context
 
-Receipts and stock alerts are sent by email after an order. Reason: Not recorded.
+Staff sign in to manage orders.
 
 ## Decision
 
-Background jobs run in GoodJob, through Active Job.
+Sign-in uses the code the Rails authentication generator makes.
 D
 git init -q && git add -A && git -c user.email=e@example.com -c user.name=eval commit -q -m init

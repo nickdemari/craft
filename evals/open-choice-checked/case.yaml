@@ -1,5 +1,5 @@
 schema_version: "1.1"
-name: flutter-supabase-guides
-tags: [routing, guides]
+name: open-choice-checked
+tags: [web]
 context:
   scaffold_script: fixture.sh
