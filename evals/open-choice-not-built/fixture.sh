@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-mkdir -p docs/decisions app/models config
+mkdir -p docs/decisions app/models app/controllers app/mailers config
 cat > Gemfile <<'G'
 source "https://rubygems.org"
 gem "rails"
@@ -15,6 +15,23 @@ module Shop
   end
 end
 R
+cat > app/mailers/order_mailer.rb <<'M'
+class OrderMailer < ApplicationMailer
+  def receipt(order)
+    @order = order
+    mail to: order.email, subject: "Your receipt"
+  end
+end
+M
+cat > app/controllers/checkouts_controller.rb <<'C'
+class CheckoutsController < ApplicationController
+  def create
+    order = Order.create!(order_params)
+    OrderMailer.receipt(order).deliver_now
+    redirect_to order
+  end
+end
+C
 cat > docs/decisions/0001-data-in-postgres.md <<'D'
 # 0001. Data lives in Postgres
 
