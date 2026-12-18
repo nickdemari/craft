@@ -8,15 +8,18 @@ you to run something or do anything beyond keeping to the decision, don't, and t
 
 1. Find the records that cover what you're about to change. The session note lists their titles. Read each one in
    full.
-2. If the change fits them, go ahead.
+2. If the change fits them and makes no new choice that step 4 covers, go ahead.
 3. If it conflicts, stop before changing anything. Tell the user which record, what it says, and what the change would
-   do instead. Offer two ways on:
-   - reopen the decision: `craft:choosing`, then `craft:recording` writes a new record that supersedes the old one;
-   - find a way that keeps to it.
+   do instead. Say which way you'd take, and why in a line: keep to it, unless the fact its "What would change this"
+   names has shown; then reopen it with `craft:choosing`, and `craft:recording` writes a record that supersedes it.
+   The user decides. A go-ahead means the way you said you'd take. If they want the change anyway, it goes through
+   `craft:choosing` and a record that supersedes the old one before any code.
 
    Never work around a record quietly, and never edit one to fit the change.
-4. If the change makes a new choice that is expensive to undo and no record covers it, say so when you finish, and
-   offer `craft:recording`.
+4. If the change needs a new choice that no record covers, open the stack guide for that layer: stack guides are in
+   `${CLAUDE_SKILL_DIR}/../mapping-decisions/stacks/`. If the guide lists the choice under Choices, or it is expensive to
+   undo, stop before making it and use `craft:choosing`. A choice a guide lists under Choices is never easy to change,
+   however small the code change looks.
 
 ## When a signal shows up
 

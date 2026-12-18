@@ -1,6 +1,6 @@
 ---
 name: choosing
-description: Teach one architecture choice that is expensive to undo on one visual page, with the options compared and a pick, and let the user choose. Use for an open decision from craft:mapping-decisions, when the user asks which database, sign-in, payments, hosting, job queue or library most of the code will depend on, or when they want to reopen a recorded decision.
+description: Teach one architecture choice that is expensive to undo, on one page that leads with a pick and shows what each other option costs, and let the user choose. Use for an open decision from craft:mapping-decisions, when the user asks which database, sign-in, payments, hosting, job queue or library most of the code will depend on, or when they want to reopen a recorded decision.
 ---
 
 Help the user make one choice well enough to explain it to someone else. Teach it on one page, let them choose, then
@@ -9,9 +9,14 @@ record it. Don't build it.
 ## 1. Look first
 
 - If a record already settles it, say which one and stop, unless they want to reopen it.
-- If it's easy to change later, it isn't a decision: make the call, say why in a line, and carry on.
-- Read the code the choice touches and the versions the app pins. If a stack guide covers the choice, its "what
-  separates the options" is where the lesson starts.
+- Open the guide for this choice. Stack guides are in `${CLAUDE_SKILL_DIR}/../mapping-decisions/stacks/`, and the
+  table in `${CLAUDE_SKILL_DIR}/../mapping-decisions/SKILL.md` says which one; the shared guides are in
+  `${CLAUDE_SKILL_DIR}/../mapping-decisions/`.
+- If it's easy to change later, it isn't a decision: make the call, say why in a line, and carry on. Nothing a guide
+  lists under Choices is easy to change.
+- Read the code the choice touches and the versions the app pins. If a guide covers the choice, start from its pick
+  and its "what separates the options". Check the pick against current docs for those versions, and its "Leave it
+  when" against this app's code, its target and what the team already runs. If either fails, pick again and say why.
 
 ## 2. Make the page
 
@@ -19,13 +24,16 @@ Make the page at the end of this file as `lesson.html` in a folder outside the r
 
 Keep the layout and style sheet. Replace every word and the map. The page has:
 
-- **The map.** The app's decisions from `craft:mapping-decisions`. Recorded ones are solid and say what was chosen. The
-  present one is yellow. The rest are outlined and say the question. The first page also lists the small choices you
+- **The map.** The app's decisions from `craft:mapping-decisions`, or with no map yet, this decision and the existing
+  records. Recorded ones are solid and say what was chosen. The present one is yellow. The rest are outlined and say the question. The first page also lists the small choices you
   made, so they can object.
+- **The pick,** first, as a plain instruction with its reason in a line: "Use Postgres. The database itself refuses a
+  double booking." Never "it depends".
 - **The moment.** Where this choice shows itself in their project: something that happens to a real user, in a sentence or
   two. Not a definition.
-- **Two or three options,** each drawn going through that same moment, so the difference can be seen. Two lines of words at
-  most. Mark your pick. With three, use `<div class="race three">`.
+- **Two or three options,** each drawn going through that same moment, so the difference can be seen. The pick comes
+  first. Each other option says what it would cost them. Two lines of words at most. With three, use
+  `<div class="race three">`.
 - **What you give up** with your pick. There is always something.
 - **What would change the pick:** the fact about their project that would flip it.
 - **Sources:** links to the docs you checked.
@@ -44,8 +52,10 @@ Be right before being clear:
 
 ## 3. Check it and publish it
 
-Give the file's path to the `craft:reviewer` agent, with the question and the versions the app pins. Fix what it finds.
-A claim it can't confirm comes out, or the page says it's unchecked.
+Give the file's path to the `craft:reviewer` agent, with the question, the versions the app pins, the repository's
+path and the scale target. Fix what it finds. A claim it can't confirm comes out, or the page says it's unchecked. If it
+says the pick is wrong and its case holds in the docs, change the pick, and give the page back to the reviewer once.
+If the second review still rejects the pick, treat it as no pick holding. If it says no pick holds, ask the user for the fact it names before publishing.
 
 Then publish it as an artifact. Use one artifact for all of an app's lessons and update it for each one, so the link
 stays the same. Where artifacts aren't available, add a doctype, `<meta charset="utf-8">`, a viewport tag and no body
@@ -53,10 +63,11 @@ margin to the file, and open it for them if you can.
 
 ## 4. Send it
 
-Two or three lines: the link, the question, and how to answer (the option's name, or what they'd change). One lesson
-per message. Stop there.
+Two or three lines: your pick and its reason, the link, and how to answer (the option's name, or what they'd change).
+One lesson per message. Stop there.
 
-When they choose, use `craft:recording`. If they pick something other than your pick, record theirs. If they ask
+When they choose, use `craft:recording`. A go-ahead or "your call" chooses your pick: record it before building
+anything. If they pick something other than your pick, record theirs. If they ask
 something instead, answer it. If a choice breaks an earlier one, say so and reopen the earlier one first.
 
 ## The lesson page
@@ -86,7 +97,9 @@ h2{font-size:24px;font-weight:500;line-height:1.15;letter-spacing:-.01em;margin-
 .stack .now{background:var(--hit);color:var(--on);border-color:var(--hit);margin-right:0;padding-block:18px;font-weight:700;font-size:17px}
 .stack .now b{color:var(--on)}
 .lesson{border-left:6px solid var(--hit);padding:22px 24px}
-.lesson h2{font-size:22px;font-weight:700;line-height:1.2;letter-spacing:0;margin:0}
+.lesson h2{font-size:28px;font-weight:700;line-height:1.15;letter-spacing:-.01em;margin:0}
+.q{font-size:15px;font-weight:500;color:var(--soft);margin-bottom:4px}
+.why{font-size:17px;margin-top:6px}
 .ask{font-size:17px;margin:8px 0 18px;max-width:46ch}
 .race{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .race>div{border:1px solid var(--line);padding:14px}
@@ -127,11 +140,13 @@ h2{font-size:24px;font-weight:500;line-height:1.15;letter-spacing:-.01em;margin-
 <li><b>Hosting</b>Where does it run?</li>
 </ol>
 <div class="lesson">
-<h2>Where does the data live?</h2>
+<p class="q">Where does the data live?</p>
+<h2>Use Postgres.</h2>
+<p class="why">The database itself refuses a double booking.</p>
 <p class="ask">A 45-minute cut starts at 10:00. Someone else picks 10:30. What stops them?</p>
 <div class="race">
 <div class="best"><h3>Postgres<span class="tag">My pick</span></h3><div class="tap"><i>10:00 to 10:45</i><strong>Saved</strong><i>10:30 to 11:00</i><strong>The database refuses it</strong></div><p>You write the rule once, in the table. Every booking has to pass it.</p></div>
-<div><h3>Firestore</h3><div class="tap"><i>10:00 to 10:45</i><strong>Saved</strong><i>10:30 to 11:00</i><strong>Your function refuses it</strong></div><p>One server function makes every booking and checks in a transaction. Security rules block writes that skip it.</p></div>
+<div><h3>Firestore</h3><div class="tap"><i>10:00 to 10:45</i><strong>Saved</strong><i>10:30 to 11:00</i><strong>Your function refuses it</strong></div><p>It costs you one server function that makes every booking and checks in a transaction, and security rules that block writes that skip it.</p></div>
 </div>
 <div class="trade"><p><b>What you give up</b>Firestore updates every screen live. With Postgres, you add that yourself.</p><p><b>What would change my pick</b>The day’s bookings must stay readable with no signal. Firestore can keep a copy on the device.</p></div>
 <p class="from">Checked: <a href="https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT">Postgres, constraints on ranges</a>, <a href="https://firebase.google.com/docs/firestore/manage-data/transactions">Firestore, transactions</a>, <a href="https://firebase.google.com/docs/functions/callable">Cloud Functions, callable functions</a>, <a href="https://firebase.google.com/docs/firestore/manage-data/enable-offline">Firestore, offline</a></p>
