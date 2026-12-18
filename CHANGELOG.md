@@ -1,5 +1,56 @@
 # Changelog
 
+## 3.1.0
+
+Craft takes a side. Every decision to make now in the guides names one pick, why, and the fact that makes it the wrong
+pick; every later one names what to move to when its signal shows. A pick is a recommendation: Claude checks it
+against current docs and the app before showing it, the user decides, and only a record settles a decision.
+
+- **Guides by layer.** `flutter-firebase.md` and `react-supabase.md` are split into client guides (`flutter.md`,
+  `react.md`) and backend guides (`firebase.md`, `supabase.md`), beside `rails.md`. A map reads the two shared guides,
+  one client guide and one backend guide, so Flutter on Supabase or React on Firebase is covered. When no guide covers
+  a layer, Claude says so and gives that layer's decisions its own picks, marked "no guide".
+- **93 picks**, each attacked before it shipped. One agent wrote each guide, a second attacked it as wrong until shown
+  otherwise, and a third checked every finding against its source before fixing it. Of the 90 picks first attacked,
+  72 held, 15 were wrong and 3 had no single pick. A review of all the guides together then found seven places where
+  two picks couldn't both hold for one app, and after the split each layer guide was attacked again against every
+  client or backend it can meet. Among the changes: UUIDv7 keys, with random ones on databases that split rows by key
+  range; an outbox for work that must happen; Jaspr for Flutter's public pages; Supabase branching and its shared
+  pooler; Firestore's web cache set to persist; flags set at build time for apps that go through App Review.
+- **`craft:choosing`** opens the lesson with the pick as an instruction, and each other option says what it would
+  cost. A go-ahead or "your call" chooses the pick, which is recorded before anything is built.
+- **`craft:mapping-decisions`** shows a checked pick for each open and later decision. Nothing a guide lists under
+  Choices counts as easy to change.
+- **`craft:keeping-to-decisions`** stops before a new choice that a guide lists under Choices or that is expensive to
+  undo, instead of reporting it after, and says which way it would take on a conflict. Before this, Claude added a
+  cache store in two of three runs, calling it a one-line change.
+- **`craft:reviewer`** gives a verdict on every pick first, after making the strongest case for each other option.
+- **[REVIEWING.md](REVIEWING.md)** says how a release is reviewed. This release was reviewed that way: the guides as
+  above, plus the skills, the tests and the evals. Every finding was checked against its source before it was fixed.
+- **`tests/guides_test.sh`** checks each guide's shape and catches each of its deliberate breaks. CI runs it and
+  builds every eval fixture.
+- **Evals.** `open-choice-not-built` passes only when Claude reads the Rails guide, names its pick, asks before
+  building and writes no record yet. `open-choice-cache` checks the same for a choice the routing list doesn't name.
+  `full-target-map` needs a pick for each decision to make now. `record-beats-pick` and `record-beats-pick-map` check
+  that a record choosing GoodJob beats the guide's pick, and `record-beats-pick-map-no-target` checks it when the user
+  gives no figures. `flutter-supabase-guides` and `react-firebase-guides` check
+  that a mixed stack reads the right two guides and not the third.
+
+Known limits:
+
+- Supabase has no offline pick: its client libraries keep only the session on the device. The guide says so.
+- A strict Content-Security-Policy with Firebase sign-in is unverified on two points: whether the auth iframe's inline
+  style needs `'unsafe-inline'`, and whether Hosting's headers reach the `/__/auth/` paths.
+- On a `supabase_flutter` release without `table()`, the database types don't check queries.
+- Two client guides can both match one repository, such as Rails pages with a React admin, or a Flutter app beside a
+  React site. The map breaks ties only between backends.
+- On Firebase, a web user with no Google account has no way in unless the app adds another provider.
+- Packwerk checks declared dependencies only; a feature's internals stay reachable until its pack gets a privacy check.
+- Decisions the last review found missing, for a later release: a minimum supported build for installed apps, App
+  Check on Firebase, an offline store for backends with no SDK cache, an API contract for a Rails API, how a browser
+  stays signed in to a Rails API, where a React app is hosted, file storage on Firebase, and a guide of its own for
+  Rails' page decisions.
+
 ## 3.0.0
 
 Craft follows Anthropic's [path to an AI-native SDLC](https://claude.com/resources/articles/the-path-to-an-ai-native-sdlc-where-and-how-to-start):

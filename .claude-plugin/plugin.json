@@ -1,7 +1,7 @@
 {
   "name": "craft",
-  "version": "3.0.0",
-  "description": "An AI-native way of shipping software, after Anthropic's path to an AI-native SDLC. Measures where delivery time goes from the repository's own history, takes work from intent to spec to recorded decisions (ADRs), sets speed and quality targets and risk tiers, and checks later changes against what was decided. Guides for load, app size, Rails, Flutter with Firebase, and React with Supabase. Instructions to Claude, not a lock.",
+  "version": "3.1.0",
+  "description": "An AI-native way of shipping software, after Anthropic's path to an AI-native SDLC. Measures where delivery time goes from the repository's own history, takes work from intent to spec to recorded decisions (ADRs), sets speed and quality targets and risk tiers, and checks later changes against what was decided. Guides for load, app size, Flutter, React, Firebase, Supabase and Rails. Instructions to Claude, not a lock.",
   "author": {
     "name": "Nick Demari",
     "url": "https://demarily.dev"
