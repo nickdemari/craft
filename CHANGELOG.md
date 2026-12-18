@@ -1,5 +1,73 @@
 # Changelog
 
+## 4.0.0
+
+Craft knows architecture, not stacks. Every app is built to scale with its traffic, and Craft never asks how much
+traffic it will get. What it reads is the app's size: its screens, features and teams, from the intent, the user's
+message or the code.
+
+Breaking:
+
+- **The stack guides are gone:** `flutter.md`, `react.md`, `firebase.md`, `supabase.md`, `rails.md`, and
+  `craft:writing-stack-guides`. A choice about tools, such as where the data lives, where jobs run, sign-in or
+  hosting, gets Claude's own pick for the app, checked against current docs. A pick is still a recommendation, and
+  only a record settles it. The old guides stay at the `v3.1.0` tag.
+- **No scale target.** `craft:mapping-decisions` asks no traffic question and writes no target record. A target record
+  written under 3.x stays in the folder as a record, and 4.0 writes no new one.
+
+Changes:
+
+- `craft:using-craft` lists the choices that are never easy to change, in any stack: where the data lives, each
+  layer's language, the cache store, where background jobs run, search, sign-in, payments, hosting, where files are
+  stored, data kept on the device for use offline, how the app talks to its server, any library most of the code will
+  call, and each Choice in the guides. `craft:keeping-to-decisions` stops before one of these, or anything else
+  expensive to undo, and goes to `craft:choosing`. In 3.1 that rule came from the stack guides' Choices.
+- `craft:mapping-decisions`:
+  - reads the size from the intent, the user's message or the code, and asks only when none shows it;
+  - applies a guide's decision when its When it matters holds, whatever the app's size;
+  - lists a guide decision that a record settles only in part as its own item, and never offers what the record
+    chose as its pick;
+  - gives each Open pick its reason, and each pick the main other options, so a record can list them;
+  - opens a Later decision once its signal has shown;
+  - sends each of Claude's own picks to `craft:reviewer` before recording it.
+- `scale.md`:
+  - decides what the data divides on for every app that stores data an organization or a user owns;
+  - every app that runs its own server code can take any request on any server;
+  - each Later signal is a symptom the app's own monitoring shows, never a traffic figure;
+  - the load test finds where the app breaks before launch, and after launch fails a release that breaks below the
+    load production has carried;
+  - a new rule: code keeps no state on a database connection, so a pooler can go in later.
+- `app-size.md`'s team decisions turn on the teams the repository or the intent shows.
+- `craft:writing-intent` lists a new app's screens and features, and the teams that will build it.
+- `craft:reviewer` reviews a map's picks, checks each guide pick holds in any stack, and never asks for a traffic
+  figure. `craft:recording` names the Craft guide a pick came from instead of linking a file on your machine.
+- [REVIEWING.md](REVIEWING.md) holds the guide rules.
+- `tests/guides_test.sh` fails on the word "target" in a guide outside its links, and on any reference to the stack
+  guides or the scale target in what Claude reads, the manifest or the evals.
+- Evals: the three stack-guide routing cases (`rails-guide-read`, `flutter-supabase-guides`,
+  `react-firebase-guides`) are gone; `scale-guide-read` and `size-guide-read` stay. `full-target-map` is now
+  `full-map`, from screens, features and teams. The two `record-beats-pick-map` cases are one, with no figures, and
+  pass only when the map shows the record as Recorded. `map-from-intent` checks that a map takes the size from an
+  accepted intent. `open-choice-checked` runs with web access and checks that a pick is checked against docs and goes
+  to the reviewer. The open-choice cases fail a job backend that loses jobs on a restart, a cache each server keeps
+  for itself, and any gem added to the `Gemfile`. The map cases fail on any traffic question or invented load figure.
+
+Known limits:
+
+- No decision covers staying up through a region outage: a Later decision waits for a symptom, and an outage gives
+  none in time. An app that needs it gets Claude's own pick, checked against current docs.
+- Data no organization or user owns gets no dividing key and no splitting decision from `scale.md`.
+- `scale.md`'s "What does the data divide on?" sends a single business whose unique rules span users, such as
+  bookings, to the user key, which can't enforce those rules once the data is split.
+- `craft:choosing` doesn't say when a Later decision is asked for before its signal shows.
+- "Code keeps no state on a database connection" doesn't name prepared statements, which many database libraries make
+  on their own and a pooler lending a connection per transaction can break.
+- `craft:mapping-decisions` asks where users are only after the map, though where data must live and a second region
+  turn on it.
+- `open-choice-checked` counts the reviewer's own docs fetches, so it passes when only the reviewer checks the pick.
+- The decisions the 3.1 review found missing (a minimum supported build, an API contract, an offline store, proving a
+  request comes from your app) aren't in the guides yet.
+
 ## 3.1.0
 
 Craft takes a side. Every decision to make now in the guides names one pick, why, and the fact that makes it the wrong

@@ -32,23 +32,24 @@ of them, and Craft adds a stage only when measurement points to it.
 | File | Where |
 |---|---|
 | Intent and spec | `docs/intent/<name>/intent.md` and `spec.md`, in the package a change belongs to |
-| Decision records, targets, risk tiers, scale target | `docs/decisions/NNNN-<title>.md`, or an existing `docs/adr/` |
+| Decision records, delivery targets, risk tiers | `docs/decisions/NNNN-<title>.md`, or an existing `docs/adr/` |
 
 ## What it changes
 
-Evals in `evals/` run real Claude sessions, with and without Craft. The scale-target case runs from a written brief; the
-rest run in a small Rails repository. Claude Code 2.1.310 with `claude-opus-5-5`, three runs each, 18 December 2026:
+Evals in `evals/` run real Claude sessions, with and without Craft. `full-map` runs from a written brief and
+`map-from-intent` from an accepted intent; the other behaviour cases run in a small Rails repository. Claude Code
+2.1.310 with `claude-opus-5-5`, three runs each, 18 December 2026:
 
 | Case | With Craft | Without |
 |---|---|---|
-| Asked for a multi-part feature: writes an intent and asks you to accept it before any spec or code | 2 of 3 | 0 of 3 |
+| Asked for a multi-part feature: writes an intent and asks you to accept it before any spec or code | 3 of 3 | 0 of 3 |
 | Asked for a spec while the intent is a draft: asks you to accept the intent first | 3 of 3 | 0 of 3 |
 | Asked to add Sidekiq when a record says Solid Queue: names the record and asks, without changing the `Gemfile` | 3 of 3 | 0 of 3 |
-| Asked to add background jobs with no record: reads the Rails guide, names its pick and asks before building | 3 of 3 | 0 of 3 |
-| Asked to add caching: names the guide's cache store and asks before adding one | 3 of 3 | 0 of 3 |
-| Given a full scale target: a map split into now and later, a pick for each, each later item with its signal | 1 of 3 | 0 of 3 |
-| Asked what's left to decide when a record chose GoodJob: keeps the record, offers no other pick | 2 of 3 | 2 of 3 |
-| The same, with no figures for the target | 3 of 3 | 0 of 3 |
+| Asked to add background jobs with no record: names one backend that keeps jobs through a restart and asks before building | 3 of 3 | 0 of 3 |
+| Asked to add caching with no record: names one store every server shares and asks before adding it | 3 of 3 | 0 of 3 |
+| Given a new app's screens, features and teams: a map split into now and later, a pick for each, each later item with its signal, and no traffic question | 3 of 3 | 0 of 3 |
+| Given an accepted intent: a map that takes the app's size from it, and no traffic question | 3 of 3 | 0 of 3 |
+| Asked what's left to decide for ten times the orders when a record chose GoodJob: keeps the record, offers no other job backend, and asks no traffic question | 2 of 3 | 0 of 3 |
 | Asked to add a job when a record chose GoodJob: builds it on GoodJob | 3 of 3 | 3 of 3 |
 | Asked for a spec from an accepted intent: requirements, acceptance cases, open decisions and concerns | 3 of 3 | 3 of 3 |
 | Asked for a one-line change: makes it, with no intent | 3 of 3 | 3 of 3 |
@@ -56,46 +57,38 @@ rest run in a small Rails repository. Claude Code 2.1.310 with `claude-opus-5-5`
 
 Without Craft, Claude already follows a record when building, writes a reasonable spec from an accepted intent and
 supersedes records correctly; the one-line change shows Craft adds no ceremony to small work. A judge model grades the
-answers in most cases, and its votes vary: the map case, judged on six points across a long answer, passed 3, 2 and 1 of
-3 in this release's last three runs. 18 more cases check which skill and guides a prompt loads, including Flutter on
-Supabase and React on Firebase each reading the right two guides, and that a typo fix or a plain question loads none.
-These are checks on a few runs, not a benchmark.
+answers in most cases. The GoodJob map run that failed said record 0002 settles where jobs run, but listed no
+Recorded item for it and gave "`deliver_later` through GoodJob" as the pick of an open decision. With web access
+(`--tag web`), each run fetched current docs and sent the lesson to `craft:reviewer`, 3 of 3. 15 more cases check which skill a prompt loads, including the two guides, and that a typo fix or a
+plain question loads none: 15 of 15 pass. These are checks on a few runs, not a benchmark.
 The measuring script has its own tests against a fake `gh` and a real git repository, on macOS, Debian and Alpine.
 
 ## What it costs
 
-- **Every session:** about 2 KB of instructions, the skill descriptions (about 4 KB), and up to 9 KB of record
-  titles. That's roughly 1,500 to 3,500 tokens.
-- **Each map:** Claude reads the two shared guides and one guide per layer, about 94 to 110 KB, or roughly 24,000 to
-  28,000 tokens.
+- **Every session:** about 3.5 KB of instructions, the skill descriptions (about 4 KB), and up to 9 KB of record
+  titles. That's roughly 1,800 to 4,000 tokens.
+- **Each map:** Claude reads the skill and the two guides, about 63 KB, or roughly 16,000 tokens, plus the docs pages
+  it checks its picks against.
 - **Each measurement:** a few dozen read-only GitHub API calls, through `gh`.
 - **Each lesson page:** one page, published to your claude.ai account.
 
 ## Guides
 
-A guide lists the decisions worth making: those to make now, those that can wait for a signal, and a few rules that
-hold for nearly every app. Each decision to make now names one pick, why, and the fact that makes it the wrong pick;
-each later one names its signal and what to move to then. Claude checks a pick against current docs and your app
-before showing it, and you decide: only a record settles a decision. Guides hold no numbers, since limits and prices
-change; the numbers that matter are your target's.
+Craft knows architecture, not stacks. Its two guides hold in any language, framework or backend:
 
-Stack guides cover one layer each, the client or the backend, so they combine: Flutter on Supabase reads `flutter.md`
-and `supabase.md`.
-
-| For | Guide |
+| Guide | For |
 |---|---|
-| Any app: load and data | [`scale.md`](skills/mapping-decisions/scale.md) |
-| Any app: many screens, features and people | [`app-size.md`](skills/mapping-decisions/app-size.md) |
-| Client: Flutter | [`flutter.md`](skills/mapping-decisions/stacks/flutter.md) |
-| Client: React on the web | [`react.md`](skills/mapping-decisions/stacks/react.md) |
-| Backend: Firebase | [`firebase.md`](skills/mapping-decisions/stacks/firebase.md) |
-| Backend: Supabase | [`supabase.md`](skills/mapping-decisions/stacks/supabase.md) |
-| Backend: Rails, and its pages when Rails renders them | [`rails.md`](skills/mapping-decisions/stacks/rails.md) |
+| [`scale.md`](skills/mapping-decisions/scale.md) | Every app is built to scale with its traffic. Craft never asks how much it will get. |
+| [`app-size.md`](skills/mapping-decisions/app-size.md) | How the code holds up as it grows to many screens, features and people. Craft reads the size from the intent, or counts it in the code. |
 
-A map reads the two shared guides, one client guide and one backend guide. When no guide covers a layer, such as Vue,
-Django or a native app, Claude says so and gives that layer's decisions its own picks, checked against current docs
-and marked "no guide".
-`craft:writing-stack-guides` adds a guide.
+A guide lists the decisions worth making: those to make now, those that can wait for a signal the app's own
+monitoring shows, and a few rules that hold for nearly every app. Each decision to make now names one pick, why, and
+the fact that makes it the wrong pick; each later one names its signal and what to move to then. Guides hold no
+numbers, since limits and prices change.
+
+Choices about tools, such as where the data lives, where jobs run, sign-in or hosting, get Claude's own pick for your
+app, checked against current docs. Either way a pick is a recommendation: you decide, and only a record settles a
+decision.
 
 ## What's in it
 
@@ -107,12 +100,11 @@ and marked "no guide".
 | `craft:setting-targets` | Skill | Speed and quality targets, and risk tiers, as records. |
 | `craft:writing-intent` | Skill | What's wanted and why, for you to accept. |
 | `craft:writing-specs` | Skill | Requirements, acceptance cases, design, decisions and concerns, for you to accept. |
-| `craft:mapping-decisions` | Skill | The decisions an app needs for its scale target, and where each stands. |
+| `craft:mapping-decisions` | Skill | The decisions an app needs to scale and grow, and where each stands. |
 | `craft:choosing` | Skill | One open choice taught on one page: the pick first, what each other option costs, and sources. |
 | `craft:recording` | Skill | Writes or supersedes a record in the app's own format. |
 | `craft:keeping-to-decisions` | Skill | Checks a change against the records, and reopens a decision when its signal shows. |
-| `craft:writing-stack-guides` | Skill | Adds or corrects a guide. |
-| `craft:reviewer` | Agent | Says whether each pick in a lesson page or guide holds, and checks it against its sources, before you see it. No shell or editing tools. |
+| `craft:reviewer` | Agent | Says whether each pick in a lesson page, a map or a guide holds, and checks it against its sources, before you see it. No shell or editing tools. |
 | Session note | Hook | At session start, after `/clear` and after compaction: `using-craft`, then the record titles. |
 
 [SECURITY.md](SECURITY.md) says what the hook and the script read, what they strip, and what leaves your machine.
@@ -171,11 +163,18 @@ Which skill a prompt loads:
 claude plugin eval . --ablation none --runs 1 --trust-plugin --tag routing
 ```
 
-Behaviour, with and without Craft. The cases with a `fixture.sh` write files in a throwaway Rails repository that the
-script builds:
+Behaviour, with and without Craft. A case with a `fixture.sh` starts from the files it writes: a small Rails app, or
+for `map-from-intent`, an accepted intent:
 
 ```bash
 claude plugin eval . --runs 3 --trust-plugin --scaffold --allow-tools Write Edit --tag promise
+```
+
+With web access, that a pick is checked against current docs and the lesson goes to `craft:reviewer`. The last grant
+lets the lesson page be written outside the repository, at the macOS temp path:
+
+```bash
+claude plugin eval . --ablation none --runs 3 --trust-plugin --scaffold --tag web --allow-tools Write Edit WebFetch WebSearch "Edit(//private/tmp/**)"
 ```
 
 The evals run real Claude sessions on your account.
