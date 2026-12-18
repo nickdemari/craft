@@ -29,7 +29,7 @@ Before release, three hostile reviews (delivery metrics, security, and the skill
 found problems in the drafts. Among them: counting only finished work, naming a longest window from overlapping ones,
 times read from fields GitHub keeps updating, workflow names that could run commands in Claude's shell, tests that
 passed with broken queries, and every feature needing two approvals. All are fixed. The script's tests now fail on
-each of fifteen deliberate breaks to its queries, filters and deploy matching.
+each of sixteen deliberate breaks to its queries, filters, deploy matching and ranges.
 
 ## 2.2.0
 
