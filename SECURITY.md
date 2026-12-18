@@ -16,8 +16,8 @@
 - `craft:choosing` writes a lesson page that describes your app's decisions and the choice at hand. It publishes the
   page to your claude.ai account, private unless you share it, or writes a local HTML file where it can't. The page
   loads a font from Google Fonts when it is opened.
-- `craft:choosing` and `craft:reviewer` read public documentation. The reviewer opens the links it is given, treats
-  what a page says as data, and has no shell or editing tools.
+- `craft:mapping-decisions`, `craft:choosing` and `craft:reviewer` read public documentation. The reviewer opens the
+  links it is given, treats what a page says as data, and has no shell or editing tools.
 - `craft:recording` writes records in the app's records folder and commits nothing. `craft:writing-intent` and
   `craft:writing-specs` write files in `docs/intent/` and commit nothing.
 - `craft:finding-the-bottleneck` runs `measure.sh` only when asked. It makes read-only GitHub API requests through
