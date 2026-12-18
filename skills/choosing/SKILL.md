@@ -9,14 +9,14 @@ record it. Don't build it.
 ## 1. Look first
 
 - If a record already settles it, say which one and stop, unless they want to reopen it.
-- Open the guide for this choice. Stack guides are in `${CLAUDE_SKILL_DIR}/../mapping-decisions/stacks/`, and the
-  table in `${CLAUDE_SKILL_DIR}/../mapping-decisions/SKILL.md` says which one; the shared guides are in
-  `${CLAUDE_SKILL_DIR}/../mapping-decisions/`.
-- If it's easy to change later, it isn't a decision: make the call, say why in a line, and carry on. Nothing a guide
-  lists under Choices is easy to change.
+- If `scale.md` or `app-size.md` in `${CLAUDE_SKILL_DIR}/../mapping-decisions/` covers the choice, open it.
+- If it's easy to change later, it isn't a decision: make the call, say why in a line, and carry on. Nothing on the
+  never-easy-to-change list in `craft:using-craft` is easy to change.
 - Read the code the choice touches and the versions the app pins. If a guide covers the choice, start from its pick
-  and its "what separates the options". Check the pick against current docs for those versions, and its "Leave it
-  when" against this app's code, its target and what the team already runs. If either fails, pick again and say why.
+  and its "what separates the options", and check its "Leave it when" against this app's code and what the team
+  already runs. Otherwise make your own pick: the option that serves this app best as it grows, from what the code
+  needs and what each option is expensive to undo. Check the pick against current docs, for those versions if it
+  pins any. If either check fails, pick again and say why.
 
 ## 2. Make the page
 
@@ -40,20 +40,20 @@ Keep the layout and style sheet. Replace every word and the map. The page has:
 
 Be right before being clear:
 
-- Check every claim that decides the choice against the current official docs, for the versions the app uses, in this
-  session, and link them. Don't teach from memory. If you couldn't reach the docs, say so on the page, where the links
-  would be.
+- Check every claim that decides the choice against the current official docs, for the versions the app pins, if it
+  pins any, in this session, and link them. Don't teach from memory. If you couldn't reach the docs, say so on the
+  page, where the links would be.
 - Show each option at its best. If an option can do the thing with a little work, say it can, and what the work is.
 - The moment has to separate the options. Cover their names: if two of them show the same thing happening, the picture
   teaches nothing. Use the moment where they part ways, such as the wifi dropping, two people acting at once, the
-  busiest hour at the app's scale target, or a second team starting on the same screens. If there isn't one, it's a small choice.
-- Never invent a number. Prices and limits need a link and the date you checked. Load figures come from the user's
-  target.
+  busiest hour, or a second team starting on the same screens. If there isn't one, it's a small choice.
+- Never invent a number. Prices and limits need a link and the date you checked. Never state a load figure the user
+  didn't give.
 
 ## 3. Check it and publish it
 
-Give the file's path to the `craft:reviewer` agent, with the question, the versions the app pins, the repository's
-path and the scale target. Fix what it finds. A claim it can't confirm comes out, or the page says it's unchecked. If it
+Give the file's path to the `craft:reviewer` agent, with the question, the versions the app pins, if any,
+and the repository's path. Fix what it finds. A claim it can't confirm comes out, or the page says it's unchecked. If it
 says the pick is wrong and its case holds in the docs, change the pick, and give the page back to the reviewer once.
 If the second review still rejects the pick, treat it as no pick holding. If it says no pick holds, ask the user for the fact it names before publishing.
 

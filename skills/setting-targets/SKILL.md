@@ -4,7 +4,7 @@ description: Set one speed target and one quality target for how the team delive
 ---
 
 Two records: what the team is trying to improve, and how much review each kind of change gets. They're about how the
-team delivers, not the app's load, so they get records of their own, apart from the scale target.
+team delivers, not the app's load, so they get records of their own.
 
 ## Targets
 

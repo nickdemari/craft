@@ -51,22 +51,20 @@ What this makes easy, and what we give up.
 ## What goes in it
 
 - **A choice the user just made:** the options as the lesson page showed them. Write a reason only if they gave one, or
-  it is on the page they answered. If their reason contradicts a guide's rule for this choice, say so in one line, with
-  the guide's link, then write what they chose.
-- **A pick accepted from the map:** the options are the guide's Pick and Others, and the reason is the map's line for
-  it: the guide's Pick line with its link when the map kept the guide's pick, otherwise the reason the map gave. Sources
-  list only pages opened in this session.
+  it is on the page they answered. If their reason contradicts a guide's rule for this choice, say so in one line,
+  naming the guide, then write what they chose.
+- **A pick accepted from the map:** the options are the pick and the others the map named, and the reason is the
+  map's line for it, naming the Craft guide when the pick is a guide's. Sources list only pages opened in this
+  session.
 - **A choice the app already made:** Context and Decision say only what the code and notes show, with file paths. If
   the commit that introduced it shows when, say so. A reason only if a note, a commit message or the user gives one;
   otherwise "Not recorded." Leave out options nobody wrote down.
-- **A rule from a guide:** only after the user confirms it. The reason is the guide's, with its link.
-- **The scale target:** its own record, with the user's figures as they gave them: users, data, reads against writes,
-  where the users are, the busiest moment, screens and features, people building it, and over what time. "What would
-  change this" is the target being revised.
+- **A rule from a guide:** only after the user confirms it. The reason is the guide's, naming it.
 - **Delivery targets and risk tiers,** from `craft:setting-targets`: one record each. The baseline numbers are the
   measuring script's, with its date and definitions; the targets are the user's.
-- **A decision that waits for a signal:** record what the app does now. "What would change this" names the signal,
-  worded as the guide words it or against the target, and the decision it reopens.
+- **A decision that waits for a signal:** what the app does now is the chosen option. "What would change this" names
+  the signal, worded as the guide words it, as a symptom someone can measure, the decision it reopens, and the pick to
+  move to then.
 - `Accepted` only when the user chose or confirmed it. A small choice you made for them isn't a record.
 - No client names, people, prices of theirs, addresses or keys.
 

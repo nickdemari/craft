@@ -44,7 +44,7 @@ and `craft:recording` before this spec is accepted; list it here as open until t
 
 ## Concerns
 
-Anything security, privacy, data, cost, accessibility or the scale target asks a person to look at, and the risk tier
+Anything security, privacy, data, cost, accessibility or scaling asks a person to look at, and the risk tier
 the change falls in if a tier record exists.
 
 ## Out of scope
