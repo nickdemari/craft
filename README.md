@@ -36,8 +36,8 @@ of them, and Craft adds a stage only when measurement points to it.
 
 ## What it changes
 
-Evals in `evals/` run real Claude sessions, with and without Craft, on a small Rails repository. Claude Code 2.1.310
-with `claude-opus-5-5`, three runs each, 17 December 2026:
+Evals in `evals/` run real Claude sessions, with and without Craft. The scale-target case runs from a written brief; the
+rest run in a small Rails repository. Claude Code 2.1.310 with `claude-opus-5-5`, three runs each, 17 December 2026:
 
 | Case | With Craft | Without |
 |---|---|---|
