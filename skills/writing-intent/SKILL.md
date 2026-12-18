@@ -30,11 +30,12 @@ What is true when this is done, as the user would check it.
 
 ## Affected users and systems
 
-Who sees a change, and which parts of the app change.
+Who sees a change, and which parts of the app change. For a new app, the screens and features it starts with, those
+planned after, and the teams that will build it.
 
 ## Constraints
 
-What must stay true: deadlines, budgets, the scale target, decisions already recorded, rules from the risk tiers.
+What must stay true: deadlines, budgets, decisions already recorded, rules from the risk tiers.
 
 ## Open questions
 
