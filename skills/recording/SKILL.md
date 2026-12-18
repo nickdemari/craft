@@ -57,7 +57,10 @@ What this makes easy, and what we give up.
   otherwise "Not recorded." Leave out options nobody wrote down.
 - **A rule from a guide:** only after the user confirms it. The reason is the guide's, with its link.
 - **The scale target:** its own record, with the user's figures as they gave them: users, data, reads against writes,
-  where the users are, the busiest moment, screens and features, people building it, and over what time. "What would change this" is the target being revised.
+  where the users are, the busiest moment, screens and features, people building it, and over what time. "What would
+  change this" is the target being revised.
+- **Delivery targets and risk tiers,** from `craft:setting-targets`: one record each. The baseline numbers are the
+  measuring script's, with its date and definitions; the targets are the user's.
 - **A decision that waits for a signal:** record what the app does now. "What would change this" names the signal,
   worded as the guide words it or against the target, and the decision it reopens.
 - `Accepted` only when the user chose or confirmed it. A small choice you made for them isn't a record.
@@ -72,4 +75,5 @@ becomes `Superseded by NNNN`. That status line is the only edit to the old recor
 
 Tell the user the files you wrote. Leave committing to them.
 
-If the map still has open decisions, take the next one with `craft:choosing`.
+If the record settled an open decision in a spec, go back to `craft:writing-specs`. Otherwise, if the map still has
+open decisions, take the next one with `craft:choosing`.

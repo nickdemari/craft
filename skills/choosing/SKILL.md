@@ -1,6 +1,6 @@
 ---
 name: choosing
-description: Teach one architecture choice that is expensive to undo on one visual page, with the options compared and a pick, and let the user choose. Use for an open decision from craft:mapping-decisions, when the user asks which database, sign-in, payments, hosting, job queue or major library to use, or when they want to reopen a recorded decision.
+description: Teach one architecture choice that is expensive to undo on one visual page, with the options compared and a pick, and let the user choose. Use for an open decision from craft:mapping-decisions, when the user asks which database, sign-in, payments, hosting, job queue or library most of the code will depend on, or when they want to reopen a recorded decision.
 ---
 
 Help the user make one choice well enough to explain it to someone else. Teach it on one page, let them choose, then
