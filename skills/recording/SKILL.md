@@ -51,7 +51,11 @@ What this makes easy, and what we give up.
 ## What goes in it
 
 - **A choice the user just made:** the options as the lesson page showed them. Write a reason only if they gave one, or
-  it is on the page they answered.
+  it is on the page they answered. If their reason contradicts a guide's rule for this choice, say so in one line, with
+  the guide's link, then write what they chose.
+- **A pick accepted from the map:** the options are the guide's Pick and Others, and the reason is the map's line for
+  it: the guide's Pick line with its link when the map kept the guide's pick, otherwise the reason the map gave. Sources
+  list only pages opened in this session.
 - **A choice the app already made:** Context and Decision say only what the code and notes show, with file paths. If
   the commit that introduced it shows when, say so. A reason only if a note, a commit message or the user gives one;
   otherwise "Not recorded." Leave out options nobody wrote down.
@@ -73,7 +77,8 @@ becomes `Superseded by NNNN`. That status line is the only edit to the old recor
 
 ## After
 
-Tell the user the files you wrote. Leave committing to them.
+Tell the user the files you wrote. Leave committing to them. If the choice was holding up work the user asked for, go
+back to that work now.
 
-If the record settled an open decision in a spec, go back to `craft:writing-specs`. Otherwise, if the map still has
+If it wasn't, and the record settled an open decision in a spec, go back to `craft:writing-specs`. Otherwise, if the map still has
 open decisions, take the next one with `craft:choosing`.

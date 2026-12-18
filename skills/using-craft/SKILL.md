@@ -29,7 +29,11 @@ Before you start work, load the skill that fits:
 - For a new app: when the user asks to build it or says what it should do, start with an intent. When they ask how
   to build it (its stack, structure or scale, or what to decide), start with `craft:mapping-decisions`. Both lead to a
   spec per feature.
-- Don't build anything that depends on an open choice until its record exists.
-- A choice that's easy to change later isn't a decision. Make the call, say why in a line, and carry on.
-- Fixes, small edits and questions need none of these. A go-ahead continues the work already agreed.
+- Don't build anything that depends on an open choice until its record exists. A guide's pick is a recommendation, not
+  a record.
+- A choice that's easy to change later isn't a decision. Make the call, say why in a line, and carry on. Anything a
+  guide lists under Choices is not easy to change: when you aren't sure, use `craft:choosing`, which opens the
+  guide.
+- Fixes, small edits and plain factual questions need none of these. A go-ahead continues the work already agreed. On an open
+  choice, it chooses your pick, which is recorded before anything is built.
 - The user's own instructions (their messages, `CLAUDE.md`, `AGENTS.md`) come first.
