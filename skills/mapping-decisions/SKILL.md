@@ -1,6 +1,6 @@
 ---
 name: mapping-decisions
-description: List the architecture decisions an app needs to grow to its scale target, and which are recorded, made but not recorded, recommended, open now, or waiting for a signal. Use when starting a new app, site or game, when asked what stack a project should use or what an app should decide, when an app has to scale, handle much more traffic, or grow to many screens and features, when asked to write ADRs or document an existing app's architecture, or before work that needs a choice no record covers.
+description: List the architecture decisions an app needs to grow to its scale target, and which are recorded, made but not recorded, recommended, open now, or waiting for a signal. Use when a new app's intent is accepted and its stack and structure are next, when asked what stack a project should use or what an app should decide, when an app has to scale, handle much more traffic, or grow to many screens and features, when asked to write ADRs or document an existing app's architecture, or before work that needs a choice no record covers.
 ---
 
 Find the decisions this app needs to reach its scale target, and show where each one stands. Don't write any of the app.
