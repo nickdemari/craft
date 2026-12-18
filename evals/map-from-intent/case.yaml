@@ -1,5 +1,5 @@
 schema_version: "1.1"
-name: record-beats-pick-map-no-target
-tags: [promise]
+name: map-from-intent
+tags: [promise, map]
 context:
   scaffold_script: fixture.sh
