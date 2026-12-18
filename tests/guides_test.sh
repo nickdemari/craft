@@ -1,6 +1,6 @@
 #!/bin/sh
 # Shape tests for the guides in skills/mapping-decisions. Run: sh tests/guides_test.sh
-# Each guide must follow the shape in skills/writing-stack-guides/SKILL.md. The checker prints one line per problem.
+# Each guide must follow the shape in REVIEWING.md. The checker prints one line per problem.
 # It runs on every guide, then on broken copies of one, to show it catches each kind of break.
 set -eu
 
@@ -27,6 +27,7 @@ shape() { # guide file: prints its problems, one per line
       for (k in count) { t = 0; for (i = 1; i <= n; i++) if (want[i] == k) t = 1; if (!t) problem("a " k " line, which this section does not take") }
       for (k in text) if (k != "Check" && text[k] ~ /(^|[^A-Za-z0-9_])[0-9]/) problem("a number in " k)
       for (k in text) if (k != "Check" && tolower(text[k]) ~ /(^|[^a-z])(hundred|thousand|million|billion|dozen|percent)([^a-z]|$)/) problem("a number in " k)
+      for (k in text) if (k != "Check") { t = tolower(text[k]); gsub(/bazel targets/, "", t); if (t ~ /(^|[^a-z])targets?([^a-z]|$)/) problem("a traffic target in " k) }
       if (count["Check"] && text["Check"] !~ /\]\(https?:\/\//) problem("Check links no docs")
       if (count["Signal"]) hedge("Signal")
       if (count["Leave it when"]) {
@@ -69,7 +70,7 @@ shape() { # guide file: prints its problems, one per line
     }' "$1"
 }
 
-for g in "$root"/skills/mapping-decisions/*.md "$root"/skills/mapping-decisions/stacks/*.md; do
+for g in "$root"/skills/mapping-decisions/*.md; do
   [ "$(basename "$g")" != SKILL.md ] || continue
   out=$(shape "$g")
   if [ -z "$out" ]; then echo "ok: $(basename "$g")"
@@ -101,7 +102,7 @@ good="$tmp/good.md"
   echo "### When do reads move?"
   echo
   echo "- When it matters: most traffic reads."
-  echo "- Signal: reads at the busiest hour push write times past the target."
+  echo "- Signal: reads at the busiest hour slow the writes users wait on."
   echo "- What separates the options: how stale a copy can be."
   echo "- Pick: Copies chosen per request. Reads leave the primary with no change to each query, and"
   echo "  recent writes still read from it."
@@ -139,13 +140,19 @@ broken "a number in Leave it when" '/### Choice 7?/,/Check/s/with no signal/past
 broken "no option to leave for" '/### Choice 8?/,/Check/s/ Then Option B\.//' "Choice 8?: Leave it when names no option"
 broken "fields out of order" '/### Choice 1?/,/Check/{/^- Pick:/{h;d;};/^- Leave it when:/G;}' "Choice 1?: Leave it when out of order"
 broken "a number in a Signal" 's/^- Signal: reads at the busiest hour/- Signal: over 5,000 reads a second/' "a number in Signal"
+broken "a traffic target in a Signal" 's/slow the writes users wait on/push write times past the target/' "a traffic target in Signal"
+broken "a scale target in When it matters" '/### Choice 6?/,/Check/s/^- When it matters: always\./- When it matters: the scale target needs it./' "Choice 6?: a traffic target in When it matters"
+broken "a target after an adjective" '/### Choice 8?/,/Check/s/the app must work with no signal/one team builds every screen for the whole target/' "Choice 8?: a traffic target in Leave it when"
+broken "a possessive time target" '/### Choice 7?/,/Check/s/the app must work with no signal/the work finishes within the page'"'"'s time target/' "Choice 7?: a traffic target in Leave it when"
+broken "an availability target" '/### Choice 5?/,/Check/s/the app must work with no signal/the availability target allows downtime/' "Choice 5?: a traffic target in Leave it when"
+broken "a hyphenated scale-target" '/### Choice 4?/,/Check/s/^- When it matters: always\./- When it matters: the scale-target needs it./' "Choice 4?: a traffic target in When it matters"
 broken "Leave it when on a later decision" 's/^- Signal: \(.*\)/- Signal: \1\
 - Leave it when: never. Then nothing./' "a Leave it when line, which this section does not take"
 broken "an old Options to compare line" '/### Choice 2?/,/Check/s/^- Others:/- Options to compare:/' "Choice 2?: 0 Others lines, want 1"
 broken "a version in a pick" '/### Choice 1?/,/Check/s/It refuses a bad write/The default since Rails 8, it refuses a bad write/' "Choice 1?: Pick leans on a default or a version"
 broken "a number outside Signal and Leave it when" '/### Choice 2?/,/Check/s/what a forgotten check returns/what a forgotten check returns at 5,000 writes a second/' "Choice 2?: a number in What separates the options"
 broken "a spelled-out number" 's/^- Signal: reads at the busiest hour/- Signal: a million reads at the busiest hour/' "a number in Signal"
-broken "a hedge in a Signal" 's/^- Signal: reads at the busiest hour push/- Signal: reads at the busiest hour might push/' "a hedge in Signal"
+broken "a hedge in a Signal" 's/^- Signal: reads at the busiest hour slow/- Signal: reads at the busiest hour might slow/' "a hedge in Signal"
 broken "a Check with no link" '/### Choice 3?/,/Check/s/^- Check: .*/- Check: TODO/' "Choice 3?: Check links no docs"
 broken "a hedge in a 4-space continuation" 's/^  recent writes still read from it\./    recent writes usually still read from it./' "a hedge in Pick"
 broken "a line that is not a field" '/### Choice 4?/,/Check/s/^- Others: \(.*\)/- Others: \1\
@@ -178,6 +185,15 @@ broken "too many choices" 's/^### Choice 8?/### Choice 8?\
 ### Choice 14?\
 \
 ### Choice 15?/' "Choices: -: 15 decisions, want 1 to 14"
+
+# Craft carries no stack guides and asks for no traffic target. Nothing in what Claude reads may point back to either.
+stale=$(grep -rniE '(^|[^a-z])(scale[- ]targets?|target record|writing-stack-guides|stack guides?|stacks/)|no guide"|(^|[^a-z])(rails|flutter|react|firebase|supabase)\.md|the (rails|flutter|react|firebase|supabase) guide([^s]|$)' \
+  "$root/skills" "$root/agents" "$root/hooks" "$root/README.md" "$root/REVIEWING.md" "$root/.claude-plugin" "$root/evals" \
+  --exclude-dir=results || true)
+[ ! -e "$root/skills/mapping-decisions/stacks" ] || stale="${stale:+$stale
+}skills/mapping-decisions/stacks still exists"
+if [ -z "$stale" ]; then echo "ok: no stack guide or scale target left"
+else printf '%s\n' "$stale" | sed 's/^/FAIL: stale: /'; failures=$((failures + $(printf '%s\n' "$stale" | wc -l))); fi
 
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }
 echo "all passed"

@@ -36,7 +36,7 @@ Use when: every app.
 - When it matters: different people or teams add screens, or the app opens from links.
 - What separates the options: whether every route lives in one table or each feature declares its own and the app joins them; whether the app knows each feature's inner screens or only its entry point; whether a feature can open another feature's screen without depending on its code, as when features in separate modules publish their navigation keys in a small api module and others open their screens through those keys alone; whether route paths are a contract that features keep stable; whether a link from outside the app opens the same screen a tap inside it would.
 - Pick: routes declared per feature and included by the app. Each feature owns the routes to its inner screens and the app knows only each feature's entry point, so adding a screen changes one feature.
-- Leave it when: one team builds every screen for the whole target. Then one route table owned by the app.
+- Leave it when: one team builds every screen and no other team is planned. Then one route table owned by the app.
 - Others: one route table owned by the app, links as the only way from one feature to another. Look for newer ones.
 - Check: [Navigation in multi-module projects](https://developer.android.com/guide/navigation/integrations/multi-module), [Modularize navigation code](https://developer.android.com/guide/navigation/navigation-3/modularize), [Deep linking](https://docs.flutter.dev/ui/navigation/deep-linking)
 
@@ -80,8 +80,8 @@ Use when: every app.
 
 ### When do features become packages with enforced boundaries?
 
-- When it matters: the target has features built by separate teams. It doesn't apply to Swift apps, which took a module per feature at the start under What may depend on what.
-- Signal: a change in one feature keeps breaking another, or building and testing a change takes longer than the team's target.
+- When it matters: separate teams build features, or the intent says they will. It doesn't apply to Swift apps, which took a module per feature at the start under What may depend on what.
+- Signal: a change in one feature keeps breaking another, or checks, not review, are the longer wait before a change merges.
 - What separates the options: whether a boundary is held by the compiler or by a check over folders; whether the build refuses another module's private code and undeclared modules on its own or only once a check is turned on, which differs across Gradle modules, Swift packages, Bazel targets and workspace packages; what each module costs in build setup and boilerplate, since a split too fine costs more than it gives; whether modules are versioned and published, or always built together.
 - Pick: modules or workspace packages in one build. Each feature declares what it makes public and which modules it uses, and checks that fail the build refuse anything else, while all of them still build and ship together with no versions to publish.
 - Others: folders with the import checks chosen earlier, packages published to a registry with their own versions. Look for newer ones.
@@ -89,7 +89,7 @@ Use when: every app.
 
 ### When does each part of the code get named owners?
 
-- When it matters: the target has separate teams changing the same app. Shared code has an owner from the start; this names owners for every part and has the code host request their review.
+- When it matters: separate teams change the same app, or the intent says they will. Shared code has an owner from the start; this names owners for every part and has the code host request their review.
 - Signal: no one can say who should review a change, or changes to shared code land without the people who depend on it seeing them.
 - What separates the options: whether the host's plan offers an owners file, such as GitHub CODEOWNERS or GitLab Code Owners; whether owners are asked for review automatically or found by hand; whether an owner's approval is required to merge or only requested; whether owners are people or teams.
 - Pick: an owners file the code host reads. The host asks the owners of each path a change touches for review on its own, and branch protection can require their approval before the change merges.
@@ -108,7 +108,7 @@ Use when: every app.
 ### When do builds and checks run only on what changed?
 
 - When it matters: the app is split into modules or packages, so a change touches only some of them.
-- Signal: checks take longer than the team's target for them, or a check spends its time on code the change didn't touch.
+- Signal: checks, not review, are the longer wait before a change merges, and most of their time goes to modules the change didn't touch.
 - What separates the options: how the tool knows what a change affects (file paths, a graph of projects, declared inputs); whether results are cached on each machine or shared between developers and CI; whether builds are reproducible enough to trust a cached result; what still runs in full, and when.
 - Pick: runs of only the modules a change touches and the modules that depend on them. Checks skip code the change can't reach, while every module that builds on a changed one still runs.
 - Others: path filters in CI, shared build caches (Gradle build cache, Bazel remote cache, Turborepo remote cache). Look for newer ones.
