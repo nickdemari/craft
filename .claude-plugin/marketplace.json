@@ -1,12 +1,12 @@
 {
   "name": "craft",
   "owner": { "name": "Nick Demari", "url": "https://demarily.dev" },
-  "description": "Architecture decisions for an app that has to grow, recorded as ADRs and checked against later changes.",
+  "description": "An AI-native way of shipping software: measure where delivery time goes, and carry work from intent to spec to recorded decisions.",
   "plugins": [
     {
       "name": "craft",
       "source": "./",
-      "description": "Asks for the scale target, maps what to decide now and what can wait for a signal, teaches each open choice on one page with its sources, writes decision records (ADRs) in the repo, and checks later changes against them. Guides for load, app size, Rails, Flutter with Firebase, and React with Supabase."
+      "description": "Measures where delivery time goes from the repository's own history, takes work from intent to spec to decision records (ADRs), sets speed and quality targets and risk tiers, and checks later changes against what was decided."
     }
   ]
 }
