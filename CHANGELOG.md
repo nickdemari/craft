@@ -1,5 +1,36 @@
 # Changelog
 
+## 3.0.0
+
+Craft follows Anthropic's [path to an AI-native SDLC](https://claude.com/resources/articles/the-path-to-an-ai-native-sdlc-where-and-how-to-start):
+measure where delivery time goes, fix one window at a time, and carry work from what's wanted to a spec to recorded
+decisions. The decision skills from 2.x are its Design stage, unchanged.
+
+- **`craft:finding-the-bottleneck`** measures how long each window from first commit to production takes, from the
+  repository's own pull requests, their checks and its deploys, and what's still open. Its script reports medians with
+  a 95% range, and names the longest window only when that range sits above every other window's. Checks are timed
+  from their own start and finish times, and a deploy finishes when its last job does, since a run's updated time
+  moves long after it ends. The deploy windows' ranges count each deploy once. After a cap or a missing commit, the
+  next deploy only sets a baseline, so no deploy claims merges an unread one shipped. It handles deploys from tags and
+  code deployed before its merge, says when GitHub's limits cut the data and when the bug label doesn't exist, and
+  says how its numbers differ from DORA's.
+- **`craft:checking-readiness`** checks what Claude needs to work in a repo alone and proposes what's missing.
+- **`craft:setting-targets`** records one speed target, one quality target that guards it, and risk tiers.
+- **`craft:writing-intent`** and **`craft:writing-specs`**: work bigger than one pull request, or in the critical tier,
+  starts as an intent, then a spec, each accepted by the user, with who accepted it and how.
+- `using-craft` sends a request to build a new app, or what it should do, to an intent, and how to build it to the
+  decision map.
+- `craft:recording` returns to the spec when it settles one of the spec's open decisions.
+- Evals for the new skills, run with and without Craft. Tests for the measuring script, against a fake `gh` and a real
+  git repository, and for its jq filters through real jq, on macOS, Debian and Alpine.
+- Requires `gh`, signed in, only to measure delivery.
+
+Before release, three hostile reviews (delivery metrics, security, and the skills' design) and a fourth of the fixes
+found problems in the drafts. Among them: counting only finished work, naming a longest window from overlapping ones,
+times read from fields GitHub keeps updating, workflow names that could run commands in Claude's shell, tests that
+passed with broken queries, and every feature needing two approvals. All are fixed. The script's tests now fail on
+each of fifteen deliberate breaks to its queries, filters and deploy matching.
+
 ## 2.2.0
 
 Craft went through a hostile review: seven reviewers, each an expert in one area, then a second pass that tried to

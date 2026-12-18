@@ -18,7 +18,15 @@
   loads a font from Google Fonts when it is opened.
 - `craft:choosing` and `craft:reviewer` read public documentation. The reviewer opens the links it is given, treats
   what a page says as data, and has no shell or editing tools.
-- `craft:recording` writes records in the app's records folder and commits nothing.
+- `craft:recording` writes records in the app's records folder and commits nothing. `craft:writing-intent` and
+  `craft:writing-specs` write files in `docs/intent/` and commit nothing.
+- `craft:finding-the-bottleneck` runs `measure.sh` only when asked. It makes read-only GitHub API requests through
+  `gh` for merged and open pull requests and their checks, deploy runs and their jobs, tags, labels and labelled
+  issues, and reads commits with `git cat-file`, `git rev-list` and `git log`. It reads timestamps, commit SHAs,
+  workflow and run IDs, workflow, check, branch and tag names, and whether a PR title starts with "Revert"; it never
+  prints a PR title. It takes the deploy workflow as a numeric ID,
+  checks every option and every field it reads, writes only to a temporary folder it removes, and sends nothing
+  anywhere else.
 
 ## Fixed in 2.2.0
 

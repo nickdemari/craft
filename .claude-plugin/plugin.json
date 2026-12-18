@@ -1,7 +1,7 @@
 {
   "name": "craft",
-  "version": "2.2.0",
-  "description": "Architecture decisions for an app that has to grow in load, data, screens and teams. Claude asks for the scale target, maps what to decide now and what can wait for a signal, teaches each open choice on one page with its sources, writes decision records (ADRs) in the repo, and checks later changes against them. A guide for load, a guide for app size, and guides for Rails, Flutter with Firebase, and React with Supabase. Instructions to Claude, not a lock.",
+  "version": "3.0.0",
+  "description": "An AI-native way of shipping software, after Anthropic's path to an AI-native SDLC. Measures where delivery time goes from the repository's own history, takes work from intent to spec to recorded decisions (ADRs), sets speed and quality targets and risk tiers, and checks later changes against what was decided. Guides for load, app size, Rails, Flutter with Firebase, and React with Supabase. Instructions to Claude, not a lock.",
   "author": {
     "name": "Nick Demari",
     "url": "https://demarily.dev"
@@ -9,5 +9,5 @@
   "homepage": "https://demarily.dev/craft/",
   "repository": "https://github.com/nickdemari/craft",
   "license": "MIT",
-  "keywords": ["adr", "architecture", "scale", "scalability", "decisions", "decision-records", "stack", "skills", "rails", "flutter", "firebase", "react", "supabase"]
+  "keywords": ["sdlc", "ai-native", "delivery", "bottleneck", "intent", "spec", "adr", "architecture", "scale", "scalability", "decisions", "decision-records", "stack", "skills", "rails", "flutter", "firebase", "react", "supabase"]
 }
